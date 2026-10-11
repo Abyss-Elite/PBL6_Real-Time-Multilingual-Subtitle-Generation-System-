@@ -1,0 +1,14 @@
+# Dataset
+data/*
+!data/.gitkeep
+
+# Model checkpoints
+checkpoints/
+*.pt
+*.bin
+*.safetensors
+
+# Python
+__pycache__/
+.venv/
+*.pyc
