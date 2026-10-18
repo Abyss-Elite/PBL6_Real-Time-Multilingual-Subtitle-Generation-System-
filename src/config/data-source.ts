@@ -1,0 +1,42 @@
+import "reflect-metadata";
+import "dotenv/config";
+import { DataSource } from "typeorm";
+
+import { User } from "../entities/user.entity";
+import { Language } from "../entities/language.entity";
+import { UserSetting } from "../entities/user-setting.entity";
+import { UserDefaultTargetLanguage } from "../entities/user-default-target-language.entity";
+import { SubtitleSession } from "../entities/subtitle-session.entity";
+import { SessionTargetLanguage } from "../entities/session-target-language.entity";
+import { TranscriptSegment } from "../entities/transcript-segment.entity";
+import { SegmentTranslation } from "../entities/segment-translation.entity";
+import { SessionMetric } from "../entities/session-metric.entity";
+import { ExportJob } from "../entities/export-job.entity";
+
+export const AppDataSource = new DataSource({
+  type: "postgres",
+
+  host: process.env.DB_HOST || "localhost",
+  port: Number(process.env.DB_PORT || 5432),
+  username: process.env.DB_USERNAME || "postgres",
+  password: process.env.DB_PASSWORD || "",
+  database: process.env.DB_DATABASE || "realtime_subtitle_db",
+
+  entities: [
+    User,
+    Language,
+    UserSetting,
+    UserDefaultTargetLanguage,
+    SubtitleSession,
+    SessionTargetLanguage,
+    TranscriptSegment,
+    SegmentTranslation,
+    SessionMetric,
+    ExportJob,
+  ],
+
+  migrations: ["src/migrations/*{.ts,.js}"],
+
+  synchronize: false,
+  logging: process.env.NODE_ENV === "development",
+});
