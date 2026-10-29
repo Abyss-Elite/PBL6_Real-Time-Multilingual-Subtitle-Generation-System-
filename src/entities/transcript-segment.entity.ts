@@ -1,0 +1,50 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  OneToMany,
+  JoinColumn,
+  CreateDateColumn,
+} from "typeorm";
+import { SubtitleSession } from "./subtitle-session.entity";
+import { SegmentTranslation } from "./segment-translation.entity";
+
+@Entity("transcript_segments")
+export class TranscriptSegment {
+  @PrimaryGeneratedColumn({ type: "bigint" })
+  id!: string;
+
+  @Column({ type: "uuid" })
+  sessionId!: string;
+
+  @ManyToOne(() => SubtitleSession, (session) => session.segments, {
+    onDelete: "CASCADE",
+  })
+  @JoinColumn({ name: "session_id" })
+  session!: SubtitleSession;
+
+  @Column({ type: "integer" })
+  sequenceNumber!: number;
+
+  @Column({ type: "text" })
+  text!: string;
+
+  @Column({ type: "integer", nullable: true })
+  startMs!: number | null;
+
+  @Column({ type: "integer", nullable: true })
+  endMs!: number | null;
+
+  @Column({ type: "real", nullable: true })
+  confidence!: number | null;
+
+  @CreateDateColumn({ type: "timestamptz" })
+  createdAt!: Date;
+
+  @OneToMany(
+    () => SegmentTranslation,
+    (translation) => translation.segment
+  )
+  translations!: SegmentTranslation[];
+}
