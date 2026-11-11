@@ -1,13 +1,16 @@
-
+import "reflect-metadata";
 import "dotenv/config";
+
 import app from "./app";
 import { AppDataSource } from "./config/data-source";
 
-const PORT = Number(process.env.PORT) || 4000;
+const PORT = Number(process.env.PORT ?? 3000);
 
-async function startServer() {
+async function bootstrap() {
   try {
-    await AppDataSource.initialize();
+    if (!AppDataSource.isInitialized) {
+      await AppDataSource.initialize();
+    }
 
     console.log("PostgreSQL connected successfully");
 
@@ -15,11 +18,12 @@ async function startServer() {
       console.log(`Backend running at http://localhost:${PORT}`);
       console.log(`Health check: http://localhost:${PORT}/api/health`);
       console.log(`Auth API: http://localhost:${PORT}/api/auth`);
+      console.log(`Swagger UI: http://localhost:${PORT}/api-docs`);
     });
   } catch (error) {
-    console.error("Failed to start backend:", error);
+    console.error("Failed to start Backend:", error);
     process.exit(1);
   }
 }
 
-void startServer();
+void bootstrap();
