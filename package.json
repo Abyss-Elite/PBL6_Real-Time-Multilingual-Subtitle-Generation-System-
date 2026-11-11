@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "typeorm-ts-node-commonjs migration:generate src/migrations/InitialSchema -d src/config/data-source.ts",
     "db:run": "typeorm-ts-node-commonjs migration:run -d src/config/data-source.ts",
-    "db:revert": "typeorm-ts-node-commonjs migration:revert -d src/config/data-source.ts"
+    "db:revert": "typeorm-ts-node-commonjs migration:revert -d src/config/data-source.ts",
+    "db:seed:languages": "tsx src/seeds/language.seed.ts"
   },
   "keywords": [],
   "author": "",
