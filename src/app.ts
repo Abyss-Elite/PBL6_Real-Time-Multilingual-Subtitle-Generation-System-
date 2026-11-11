@@ -1,20 +1,39 @@
 
-import express from "express";
+import express, {
+  type RequestHandler,
+  type ErrorRequestHandler,
+} from "express";
 import cors from "cors";
 import helmet from "helmet";
+import swaggerUi from "swagger-ui-express";
+
+import { AppDataSource } from "./config/data-source";
+
+import { createLanguageRouter } from "./apis/languages/language.router";
+import { HttpError } from "./apis/languages/language.schema";
+
+import {
+  languageSwaggerPaths,
+  languageSwaggerSchemas,
+} from "./apis/languages/language.swagger";
 
 const app = express();
 
 app.use(helmet());
-app.use(cors({
-  origin: "http://localhost:3000"
-}));
+
+app.use(
+  cors({
+    origin: ["http://localhost:3000", "http://localhost:3001"],
+    credentials: true,
+  }),
+);
+
 app.use(express.json());
 
 app.get("/", (_req, res) => {
   res.json({
     success: true,
-    message: "PBL6 Backend API is running"
+    message: "PBL6 Backend API is running",
   });
 });
 
@@ -23,9 +42,96 @@ app.get("/api/health", (_req, res) => {
     success: true,
     data: {
       status: "ok",
-      timestamp: new Date().toISOString()
-    }
+      timestamp: new Date().toISOString(),
+    },
   });
 });
+
+const requireAuth: RequestHandler = (_req, res) => {
+  res.status(501).json({
+    success: false,
+    message: "Authentication is not implemented yet",
+  });
+};
+
+
+app.use(
+  "/api/v1",
+  createLanguageRouter(AppDataSource, requireAuth),
+);
+
+
+const swaggerDocument = {
+  openapi: "3.0.0",
+
+  info: {
+    title: "PBL6 Backend API",
+    version: "1.0.0",
+    description:
+      "API documentation for Real-Time Multilingual Subtitle Generation System",
+  },
+
+  servers: [
+    {
+      url: `http://localhost:${process.env.PORT || 3000}`,
+      description: "Local development server",
+    },
+  ],
+
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+      },
+    },
+
+    schemas: {
+      ...languageSwaggerSchemas,
+    },
+  },
+
+  paths: {
+    ...languageSwaggerPaths,
+  },
+};
+
+app.use(
+  "/api-docs",
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerDocument),
+);
+
+app.use((_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "API endpoint not found",
+  });
+});
+
+const errorHandler: ErrorRequestHandler = (
+  err,
+  _req,
+  res,
+  _next,
+) => {
+  if (err instanceof HttpError) {
+    res.status(err.statusCode).json({
+      success: false,
+      message: err.message,
+    });
+    return;
+  }
+
+  console.error("Unhandled error:", err);
+
+  res.status(500).json({
+    success: false,
+    message: "Internal Server Error",
+  });
+};
+
+app.use(errorHandler);
 
 export default app;
