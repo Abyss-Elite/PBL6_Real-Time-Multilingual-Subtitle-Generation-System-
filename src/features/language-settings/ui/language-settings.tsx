@@ -5,10 +5,22 @@ import { useEffect, useRef, useState } from "react";
 import { getLanguages } from "@/entities/language/api/language.api";
 import type { Language } from "@/entities/language/model/language.types";
 
-export default function LanguageSettings() {
+interface LanguageSettingsProps {
+  sourceLanguage: string;
+  targetLanguages: string[];
+  onSourceChange: (code: string) => void;
+  onTargetLanguagesChange: (codes: string[]) => void;
+  disabled?: boolean;
+}
+
+export default function LanguageSettings({
+  sourceLanguage,
+  targetLanguages,
+  onSourceChange,
+  onTargetLanguagesChange,
+  disabled = false,
+}: LanguageSettingsProps) {
   const [languages, setLanguages] = useState<Language[]>([]);
-  const [sourceLanguage, setSourceLanguage] = useState("");
-  const [targetLanguages, setTargetLanguages] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isTargetOpen, setIsTargetOpen] = useState(false);
@@ -26,19 +38,21 @@ export default function LanguageSettings() {
 
         setLanguages(data);
 
-        const defaultSource = data.find(
-          (language) => language.code === "vi",
-        );
+        if (!sourceLanguage) {
+          const defaultSource = data.find(
+            (language) => language.code === "vi"
+          );
 
-        if (defaultSource) {
-          setSourceLanguage(defaultSource.code);
+          if (defaultSource) {
+            onSourceChange(defaultSource.code);
+          }
         }
       } catch (error) {
         if (active) {
           setError(
             error instanceof Error
               ? error.message
-              : "Failed to load languages.",
+              : "Failed to load languages."
           );
         }
       } finally {
@@ -51,7 +65,7 @@ export default function LanguageSettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [sourceLanguage, onSourceChange]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -66,32 +80,39 @@ export default function LanguageSettings() {
     document.addEventListener("mousedown", handleClickOutside);
 
     return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleClickOutside,
-      );
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
 
+  useEffect(() => {
+    if (disabled) {
+      setIsTargetOpen(false);
+    }
+  }, [disabled]);
+
   function handleSourceChange(code: string) {
-    setSourceLanguage(code);
-    setTargetLanguages((previous) =>
-      previous.filter((target) => target !== code),
+    if (disabled) return;
+
+    onSourceChange(code);
+
+    onTargetLanguagesChange(
+      targetLanguages.filter((target) => target !== code)
     );
   }
 
   function handleTargetChange(code: string) {
-    if (code === sourceLanguage) return;
+    if (disabled || code === sourceLanguage) return;
 
-    setTargetLanguages((previous) => {
-      if (previous.includes(code)) {
-        return previous.filter((target) => target !== code);
-      }
+    if (targetLanguages.includes(code)) {
+      onTargetLanguagesChange(
+        targetLanguages.filter((target) => target !== code)
+      );
+      return;
+    }
 
-      if (previous.length >= 2) return previous;
+    if (targetLanguages.length >= 2) return;
 
-      return [...previous, code];
-    });
+    onTargetLanguagesChange([...targetLanguages, code]);
   }
 
   function getLanguageName(code: string) {
@@ -122,7 +143,7 @@ export default function LanguageSettings() {
           className="text-violet-600"
         >
           <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
-          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.04 1.57V21h-3v-.77A1.7 1.7 0 0 0 10.66 18.7a1.7 1.7 0 0 0-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 0 0 7 15.04a1.7 1.7 0 0 0-1.57-1.04H4.5v-3h.93A1.7 1.7 0 0 0 7 9.96a1.7 1.7 0 0 0-.34-1.88L6.6 8.02 8.72 5.9l.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 11.7 4.73V4h3v.73a1.7 1.7 0 0 0 1.04 1.57 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.12 2.12-.06.06A1.7 1.7 0 0 0 19.4 9.96 1.7 1.7 0 0 0 20.97 11h.53v3h-.53A1.7 1.7 0 0 0 19.4 15Z" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.04 1.57V21h-3v-.77A1.7 1.7 0 0 0 10.66 18.7a1.7 1.7 0 0 0-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 0 0 7 15.04a1.7 1.7 0 0 0-1.57-1.04H4.5v-3h.93A1.7 1.7 0 0 0 7 9.96a1.7 1.7 0 0 0-.34-1.88L6.6 8.02 8.72 5.9l.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 11.7 4.73V4h3v.73a1.7 1.7 0 0 0 1.04 1.57 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.12 2.12-.06.06A1.7 1.7 0 0 0 19.4 9.96a1.7 1.7 0 0 0 1.57 1.04h.53v3h-.53A1.7 1.7 0 0 0 19.4 15Z" />
         </svg>
 
         <h2 className="text-lg font-bold text-slate-900">
@@ -162,7 +183,8 @@ export default function LanguageSettings() {
               onChange={(event) =>
                 handleSourceChange(event.target.value)
               }
-              className="h-12 w-full appearance-none rounded-xl border border-slate-300 bg-white pl-11 pr-10 text-sm text-slate-900 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+              disabled={disabled}
+              className="h-12 w-full appearance-none rounded-xl border border-slate-300 bg-white pl-11 pr-10 text-sm text-slate-900 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60"
             >
               <option value="">Select source language</option>
 
@@ -174,7 +196,14 @@ export default function LanguageSettings() {
             </select>
 
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-600">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </span>
@@ -182,90 +211,107 @@ export default function LanguageSettings() {
         </div>
 
         <div ref={targetRef} className="relative">
-          <label className="mb-2 block text-sm font-medium text-slate-900">
+          <label
+            id="target-languages-label"
+            className="mb-2 block text-sm font-medium text-slate-900"
+          >
             Target Languages{" "}
             <span className="font-normal text-slate-500">
               (multi-select)
             </span>
           </label>
 
-          <button
-            type="button"
-            onClick={() => setIsTargetOpen((previous) => !previous)}
-            aria-expanded={isTargetOpen}
-            aria-haspopup="listbox"
-            className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-left transition hover:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-100"
+          <div
+            className={`flex min-h-12 w-full items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-100 ${
+              disabled ? "bg-slate-100 opacity-60" : ""
+            }`}
           >
-            <div className="flex flex-1 flex-wrap gap-2">
-              {targetLanguages.length === 0 ? (
-                <span className="text-sm text-slate-400">
-                  Select target languages
-                </span>
-              ) : (
-                targetLanguages.map((code) => (
-                  <span
-                    key={code}
-                    className="inline-flex items-center gap-2 rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-medium text-violet-700"
-                  >
-                    {getLanguageName(code)} ({code})
-                    <span
-                      role="button"
-                      tabIndex={0}
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              {targetLanguages.map((code) => (
+                <span
+                  key={code}
+                  className="inline-flex items-center gap-2 rounded-lg bg-violet-100 px-3 py-1.5 text-sm font-medium text-violet-700"
+                >
+                  {getLanguageName(code)} ({code})
+
+                  {!disabled && (
+                    <button
+                      type="button"
                       aria-label={`Remove ${getLanguageName(code)}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        handleTargetChange(code);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          handleTargetChange(code);
-                        }
-                      }}
-                      className="cursor-pointer text-violet-600 hover:text-violet-900"
+                      onClick={() => handleTargetChange(code)}
+                      className="text-violet-600 hover:text-violet-900"
                     >
                       ×
-                    </span>
-                  </span>
-                ))
-              )}
+                    </button>
+                  )}
+                </span>
+              ))}
+
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setIsTargetOpen((previous) => !previous)}
+                aria-expanded={isTargetOpen}
+                aria-haspopup="listbox"
+                aria-labelledby="target-languages-label"
+                className="min-w-0 flex-1 py-1 text-left text-sm text-slate-400 outline-none disabled:cursor-not-allowed"
+              >
+                {targetLanguages.length === 0
+                  ? "Select target languages"
+                  : "Select"}
+              </button>
             </div>
 
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className={`shrink-0 text-slate-600 transition-transform ${
-                isTargetOpen ? "rotate-180" : ""
-              }`}
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setIsTargetOpen((previous) => !previous)}
+              aria-label="Toggle target languages"
+              aria-expanded={isTargetOpen}
+              className="shrink-0 text-slate-600 disabled:cursor-not-allowed"
             >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                className={`transition-transform ${
+                  isTargetOpen ? "rotate-180" : ""
+                }`}
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          </div>
 
-          {isTargetOpen && (
-            <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+          {isTargetOpen && !disabled && (
+            <div
+              role="listbox"
+              aria-multiselectable="true"
+              aria-labelledby="target-languages-label"
+              className="absolute left-0 right-0 top-full z-20 mt-2 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
+            >
               {languages
                 .filter(
-                  (language) => language.code !== sourceLanguage,
+                  (language) => language.code !== sourceLanguage
                 )
                 .map((language) => {
                   const selected = targetLanguages.includes(
-                    language.code,
+                    language.code
                   );
 
-                  const disabled =
+                  const isDisabled =
                     !selected && targetLanguages.length >= 2;
 
                   return (
                     <button
                       key={language.code}
                       type="button"
-                      disabled={disabled}
+                      role="option"
+                      aria-selected={selected}
+                      disabled={isDisabled}
                       onClick={() =>
                         handleTargetChange(language.code)
                       }
@@ -273,11 +319,14 @@ export default function LanguageSettings() {
                         selected
                           ? "bg-violet-50 text-violet-700"
                           : "text-slate-700 hover:bg-slate-50"
-                      } ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
+                      } ${
+                        isDisabled
+                          ? "cursor-not-allowed opacity-40"
+                          : ""
+                      }`}
                     >
-                      <span>
-                        {language.name}
-                      </span>
+                      <span>{language.name}</span>
+
                       {selected && (
                         <span className="font-bold text-violet-600">
                           ✓
