@@ -11,7 +11,8 @@ import { AppDataSource } from "./config/data-source";
 import { subtitleSessionSwagger } from "./apis/subtitle-sessions/subtitle-session.swagger";
 import { createLanguageRouter } from "./apis/languages/language.router";
 import { HttpError } from "./apis/languages/language.schema";
-
+import settingRouter from "./apis/settings/setting.route";
+import { settingSwagger } from "./apis/settings/setting.swagger";
 import {
   languageSwaggerPaths,
   languageSwaggerSchemas,
@@ -61,7 +62,7 @@ app.use(
 );
 
 app.use("/api/v1/subtitle-sessions", subtitleSessionRouter);
-
+app.use("/api/v1/settings", settingRouter);
 const swaggerDocument = {
   openapi: "3.0.0",
 
@@ -90,12 +91,14 @@ const swaggerDocument = {
 
     schemas: {
       ...languageSwaggerSchemas,
+      ...settingSwagger.components.schemas,
     },
   },
 
   paths: {
     ...languageSwaggerPaths,
     ...subtitleSessionSwagger.paths,
+    ...settingSwagger.paths,
   },
 };
 
