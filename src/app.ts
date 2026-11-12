@@ -10,9 +10,9 @@ import swaggerDocument from "./config/swagger";
 import transcriptRoutes
   from "./route/transcript-history.route";
 import swaggerUi from "swagger-ui-express";
-
+import subtitleSessionRouter from "./apis/subtitle-sessions/subtitle-session.route";
 import { AppDataSource } from "./config/data-source";
-
+import { subtitleSessionSwagger } from "./apis/subtitle-sessions/subtitle-session.swagger";
 import { createLanguageRouter } from "./apis/languages/language.router";
 import { HttpError } from "./apis/languages/language.schema";
 
@@ -89,6 +89,7 @@ app.use(
   createLanguageRouter(AppDataSource, requireAuth),
 );
 
+app.use("/api/v1/subtitle-sessions", subtitleSessionRouter);
 
 const swaggerDocument = {
   openapi: "3.0.0",
@@ -123,6 +124,7 @@ const swaggerDocument = {
 
   paths: {
     ...languageSwaggerPaths,
+    ...subtitleSessionSwagger.paths,
   },
 };
 
