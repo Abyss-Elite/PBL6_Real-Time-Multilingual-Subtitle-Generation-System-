@@ -1,0 +1,653 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { DashboardLayout } from "@/widgets/dashboard/DashboardLayout";
+import {
+  getTranscriptDetail,
+  getTranscriptHistory,
+  type HistoryItem,
+} from "@/features/transcript/api/transcript-history.api";
+
+interface Translation {
+  id: string;
+  languageCode: string;
+  languageName: string;
+  text: string;
+  modelName: string | null;
+}
+
+interface TranscriptSegment {
+  id: string;
+  sequenceNumber: number;
+  text: string;
+  startMs: number | null;
+  endMs: number | null;
+  confidence: number | null;
+  translations: Translation[];
+}
+
+interface TranscriptDetail {
+  id: string;
+  title: string | null;
+  status: string;
+
+  sourceLanguage: {
+    code: string;
+    name: string;
+  } | null;
+
+  targetLanguages: Array<{
+    code: string;
+    name: string;
+  }>;
+
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+
+  segments: TranscriptSegment[];
+}
+
+function formatDate(date: string | null) {
+  if (!date) {
+    return "-";
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(date));
+}
+
+function formatTime(date: string | null) {
+  if (!date) {
+    return "-";
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(date));
+}
+
+function formatDuration(seconds: number | null) {
+  if (seconds === null) {
+    return "-";
+  }
+
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+
+  if (minutes === 0) {
+    return `${remainingSeconds}s`;
+  }
+
+  return `${minutes}m ${remainingSeconds}s`;
+}
+
+function formatSegmentTime(milliseconds: number | null) {
+  if (milliseconds === null) {
+    return "";
+  }
+
+  const totalSeconds = Math.floor(milliseconds / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${String(minutes).padStart(2, "0")}:${String(
+    seconds,
+  ).padStart(2, "0")}`;
+}
+
+function getLanguageFlag(code: string) {
+  const flags: Record<string, string> = {
+    en: "🇺🇸",
+    vi: "🇻🇳",
+    ja: "🇯🇵",
+    ko: "🇰🇷",
+    zh: "🇨🇳",
+    fr: "🇫🇷",
+    de: "🇩🇪",
+    es: "🇪🇸",
+  };
+
+  return flags[code.toLowerCase()] || "🌐";
+}
+
+export default function TranscriptHistoryPage() {
+  const [items, setItems] = useState<HistoryItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    null,
+  );
+  const [selectedDetail, setSelectedDetail] =
+    useState<TranscriptDetail | null>(null);
+
+  const [search, setSearch] = useState("");
+  const [languageFilter, setLanguageFilter] =
+    useState("all");
+
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] =
+    useState(false);
+  const [error, setError] = useState("");
+
+  // Load danh sách lịch sử
+  useEffect(() => {
+    let ignore = false;
+
+    async function fetchHistory() {
+      try {
+        const data = await getTranscriptHistory();
+
+        if (!ignore) {
+          setItems(data);
+
+          // Tự động chọn session đầu tiên
+          if (data.length > 0) {
+            setSelectedId(data[0].id);
+          }
+        }
+      } catch (error) {
+        if (!ignore) {
+          setError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load transcript history",
+          );
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchHistory();
+
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  // Load chi tiết khi chọn session
+  useEffect(() => {
+    if (!selectedId) {
+      return;
+    }
+
+    let ignore = false;
+
+    async function fetchDetail() {
+      try {
+        setDetailLoading(true);
+
+        const data =
+          await getTranscriptDetail(selectedId ?? "");
+
+        if (!ignore) {
+          setSelectedDetail(data);
+        }
+      } catch (error) {
+        if (!ignore) {
+          setError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load transcript detail",
+          );
+        }
+      } finally {
+        if (!ignore) {
+          setDetailLoading(false);
+        }
+      }
+    }
+
+    void fetchDetail();
+
+    return () => {
+      ignore = true;
+    };
+  }, [selectedId]);
+
+  // Danh sách ngôn ngữ dùng cho filter
+  const languages = useMemo(() => {
+    const map = new Map<string, string>();
+
+    for (const item of items) {
+      if (item.sourceLanguage) {
+        map.set(
+          item.sourceLanguage.code,
+          item.sourceLanguage.name,
+        );
+      }
+
+      for (const language of item.targetLanguages) {
+        map.set(language.code, language.name);
+      }
+    }
+
+    return Array.from(map.entries()).map(
+      ([code, name]) => ({
+        code,
+        name,
+      }),
+    );
+  }, [items]);
+
+  // Tìm kiếm và filter
+  const filteredItems = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+
+    return items.filter((item) => {
+      const matchesSearch =
+        !keyword ||
+        item.title
+          ?.toLowerCase()
+          .includes(keyword) ||
+        item.sourceLanguage?.name
+          .toLowerCase()
+          .includes(keyword) ||
+        item.targetLanguages.some((language) =>
+          language.name
+            .toLowerCase()
+            .includes(keyword),
+        );
+
+      const matchesLanguage =
+        languageFilter === "all" ||
+        item.sourceLanguage?.code ===
+          languageFilter ||
+        item.targetLanguages.some(
+          (language) =>
+            language.code === languageFilter,
+        );
+
+      return matchesSearch && matchesLanguage;
+    });
+  }, [items, search, languageFilter]);
+
+  return (
+    <DashboardLayout>
+      <div className="mx-auto max-w-7xl">
+        {/* Page header */}
+        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-sm text-slate-400">
+              Learning history
+            </p>
+
+            <h1 className="mt-1 text-2xl font-bold text-slate-800">
+              Transcript History
+            </h1>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Review your previous subtitle sessions and
+              translations.
+            </p>
+          </div>
+
+        </div>
+
+        <div className="grid min-h-[600px] grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]">
+          {/* LEFT: History list */}
+          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <div className="mb-5">
+              <h2 className="font-semibold text-slate-800">
+                Transcript History
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-400">
+                {items.length} session
+                {items.length !== 1 ? "s" : ""} found
+              </p>
+            </div>
+
+            {/* Search and filter */}
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+                  🔍
+                </span>
+
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(event) =>
+                    setSearch(event.target.value)
+                  }
+                  placeholder="Search by session or language..."
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-[#5B7CFA]"
+                />
+              </div>
+
+              <select
+                value={languageFilter}
+                onChange={(event) =>
+                  setLanguageFilter(
+                    event.target.value,
+                  )
+                }
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-[#5B7CFA]"
+              >
+                <option value="all">
+                  All languages
+                </option>
+
+                {languages.map((language) => (
+                  <option
+                    key={language.code}
+                    value={language.code}
+                  >
+                    {getLanguageFlag(language.code)}{" "}
+                    {language.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Table header */}
+            <div className="hidden grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 md:grid">
+              <span>Session</span>
+              <span>Languages</span>
+              <span>Date</span>
+              <span>Status</span>
+            </div>
+
+            {/* Loading */}
+            {loading && (
+              <div className="flex min-h-64 items-center justify-center">
+                <p className="text-sm text-slate-400">
+                  Loading transcript history...
+                </p>
+              </div>
+            )}
+
+            {/* Error */}
+            {!loading && error && (
+              <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+                {error}
+              </div>
+            )}
+
+            {/* Empty */}
+            {!loading &&
+              !error &&
+              filteredItems.length === 0 && (
+                <div className="flex min-h-64 flex-col items-center justify-center text-center">
+                  <span className="text-3xl">
+                    📄
+                  </span>
+
+                  <p className="mt-3 font-medium text-slate-600">
+                    No transcript sessions found
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-400">
+                    Your completed subtitle sessions will
+                    appear here.
+                  </p>
+                </div>
+              )}
+
+            {/* History items */}
+            <div className="divide-y divide-slate-100">
+              {filteredItems.map((item) => {
+                const isSelected =
+                  item.id === selectedId;
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedId(item.id)
+                    }
+                    className={`grid w-full grid-cols-1 gap-3 px-3 py-4 text-left transition md:grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px] md:items-center md:gap-4 ${
+                      isSelected
+                        ? "rounded-xl bg-[#F7F9FF]"
+                        : "hover:bg-slate-50"
+                    }`}
+                  >
+                    {/* Session */}
+                    <div>
+                      <p className="truncate text-sm font-semibold text-slate-700">
+                        {item.title ||
+                          "Untitled session"}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        {item.segmentCount} segments
+                        {" · "}
+                        {formatDuration(
+                          item.durationSeconds,
+                        )}
+                      </p>
+                    </div>
+
+                    {/* Languages */}
+                    <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                      {item.sourceLanguage && (
+                        <>
+                          <span>
+                            {getLanguageFlag(
+                              item.sourceLanguage
+                                .code,
+                            )}
+                          </span>
+
+                          <span>
+                            {
+                              item.sourceLanguage
+                                .name
+                            }
+                          </span>
+
+                          <span className="mx-1 text-slate-300">
+                            →
+                          </span>
+                        </>
+                      )}
+
+                      {item.targetLanguages.map(
+                        (language, index) => (
+                          <span
+                            key={language.code}
+                          >
+                            {index > 0 && ", "}
+                            {getLanguageFlag(
+                              language.code,
+                            )}{" "}
+                            {language.name}
+                          </span>
+                        ),
+                      )}
+                    </div>
+
+                    {/* Date */}
+                    <div className="text-xs text-slate-500">
+                      <p>
+                        {formatDate(
+                          item.startedAt ||
+                            item.createdAt,
+                        )}
+                      </p>
+
+                      <p className="mt-1 text-slate-400">
+                        {formatTime(
+                          item.startedAt ||
+                            item.createdAt,
+                        )}
+                      </p>
+                    </div>
+
+                    {/* Status */}
+                    <div>
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                          item.status ===
+                          "completed"
+                            ? "bg-green-50 text-green-600"
+                            : item.status ===
+                                "failed"
+                              ? "bg-red-50 text-red-500"
+                              : "bg-amber-50 text-amber-600"
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* RIGHT: Session detail */}
+          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <div className="border-b border-slate-100 pb-5">
+              <p className="text-xs font-medium text-slate-400">
+                SESSION DETAILS
+              </p>
+
+              {selectedDetail && (
+                <>
+                  <h2 className="mt-2 text-lg font-bold text-slate-800">
+                    {selectedDetail.title ||
+                      "Untitled session"}
+                  </h2>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {selectedDetail.sourceLanguage && (
+                      <span className="rounded-lg bg-[#F7F9FF] px-2.5 py-1 text-xs text-[#5B7CFA]">
+                        {getLanguageFlag(
+                          selectedDetail
+                            .sourceLanguage.code,
+                        )}{" "}
+                        {
+                          selectedDetail
+                            .sourceLanguage.name
+                        }
+                      </span>
+                    )}
+
+                    {selectedDetail.targetLanguages.map(
+                      (language) => (
+                        <span
+                          key={language.code}
+                          className="rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-500"
+                        >
+                          →{" "}
+                          {getLanguageFlag(
+                            language.code,
+                          )}{" "}
+                          {language.name}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Detail loading */}
+            {detailLoading && (
+              <div className="flex min-h-80 items-center justify-center">
+                <p className="text-sm text-slate-400">
+                  Loading transcript...
+                </p>
+              </div>
+            )}
+
+            {/* No selected session */}
+            {!detailLoading &&
+              !selectedDetail && (
+                <div className="flex min-h-80 flex-col items-center justify-center text-center">
+                  <span className="text-3xl">
+                    🎙️
+                  </span>
+
+                  <p className="mt-3 text-sm text-slate-400">
+                    Select a session to view its
+                    transcript.
+                  </p>
+                </div>
+              )}
+
+            {/* Transcript */}
+            {!detailLoading &&
+              selectedDetail && (
+                <div className="mt-5 max-h-[520px] space-y-4 overflow-y-auto pr-1">
+                  {selectedDetail.segments.map(
+                    (segment) => (
+                      <div
+                        key={segment.id}
+                        className="rounded-xl bg-slate-50 p-4"
+                      >
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#5B7CFA]">
+                            {formatSegmentTime(
+                              segment.startMs,
+                            )}
+                          </span>
+
+                          <span className="text-xs text-slate-400">
+                            #{segment.sequenceNumber}
+                          </span>
+                        </div>
+
+                        {/* Original text */}
+                        <p className="text-sm leading-6 text-slate-700">
+                          {segment.text}
+                        </p>
+
+                        {/* Translations */}
+                        {segment.translations.length >
+                          0 && (
+                          <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+                            {segment.translations.map(
+                              (translation) => (
+                                <div
+                                  key={
+                                    translation.id
+                                  }
+                                >
+                                  <p className="mb-1 text-xs text-slate-400">
+                                    {getLanguageFlag(
+                                      translation.languageCode,
+                                    )}{" "}
+                                    {
+                                      translation.languageName
+                                    }
+                                  </p>
+
+                                  <p className="text-sm leading-6 text-slate-500">
+                                    {
+                                      translation.text
+                                    }
+                                  </p>
+                                </div>
+                              ),
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ),
+                  )}
+
+                  {selectedDetail.segments.length ===
+                    0 && (
+                    <p className="py-10 text-center text-sm text-slate-400">
+                      No transcript segments are
+                      available for this session.
+                    </p>
+                  )}
+                </div>
+              )}
+
+          </div>
+        </div>
+      </div>
+    </DashboardLayout>
+  );
+}
