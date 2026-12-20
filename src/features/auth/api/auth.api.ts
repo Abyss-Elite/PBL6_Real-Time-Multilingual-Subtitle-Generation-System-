@@ -1,69 +1,39 @@
 import { apiClient } from "@/lib/api/client";
 import type {
   AuthResponse,
-  LoginRequest,
-  RegisterRequest,
   ForgotPasswordResponse,
+  LoginRequest,
+  MessageResponse,
+  RegisterRequest,
+  RegisterResponse,
 } from "@/features/auth/model/auth.types";
-
-export async function login(data: LoginRequest) {
-  return apiClient<AuthResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-}
-
-export async function register(data: RegisterRequest) {
-  return apiClient<AuthResponse>("/auth/register", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-}
-
-export async function forgotPassword(
-  email: string
-): Promise<ForgotPasswordResponse> {
-  return apiClient<ForgotPasswordResponse>("/auth/forgot-password", {
-    method: "POST",
-    body: JSON.stringify({ email }),
-  });
-}
-
 import type { User } from "@/entities/user/model/types";
 
-interface ApiResponse<T> {
-  success: boolean;
-  message?: string;
-  data: T;
-}
+export const login = (data: LoginRequest) =>
+  apiClient<AuthResponse>("/auth/login", { method: "POST", body: JSON.stringify(data) });
 
-export async function updateProfile(
-  displayName: string,
-): Promise<User> {
-  const accessToken = localStorage.getItem("accessToken");
+export const register = (data: RegisterRequest) =>
+  apiClient<RegisterResponse>("/auth/register", { method: "POST", body: JSON.stringify(data) });
 
-  const response = await fetch(
-    "http://localhost:4000/api/auth/profile",
-    {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({
-        displayName,
-      }),
-    },
-  );
+export const verifyEmail = (token: string) =>
+  apiClient<MessageResponse>("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) });
 
-  const result = (await response.json()) as ApiResponse<User>;
+export const forgotPassword = (email: string) =>
+  apiClient<ForgotPasswordResponse>("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
 
-  if (!response.ok || !result.success) {
-    throw new Error(
-      result.message || "Unable to update profile",
-    );
-  }
+export const resetPassword = (token: string, newPassword: string) =>
+  apiClient<MessageResponse>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, newPassword }),
+  });
 
-  // QUAN TRỌNG: Trả về result.data
-  return result.data;
-}
+export const getCurrentUser = () => apiClient<{ success: boolean; data: User }>("/auth/me");
+
+export const updateProfile = (displayName: string) =>
+  apiClient<{ success: boolean; data: User }>("/auth/profile", {
+    method: "PATCH",
+    body: JSON.stringify({ displayName }),
+  }).then((result) => result.data);
+
+export const logout = () =>
+  apiClient<MessageResponse>("/auth/logout", { method: "POST" });

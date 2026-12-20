@@ -39,13 +39,8 @@ export function RegisterForm() {
       });
 
       // API Register trả về token giống Login
-      const { accessToken, refreshToken, user } = response.data;
-
-      localStorage.setItem("accessToken", accessToken);
-      localStorage.setItem("refreshToken", refreshToken);
-      localStorage.setItem("user", JSON.stringify(user));
-
-      router.push("/dashboard");
+      sessionStorage.setItem("registrationNotice", response.message);
+      router.push("/login");
     } catch (err) {
       setError(
         err instanceof Error
@@ -109,7 +104,7 @@ export function RegisterForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
-          minLength={6}
+          minLength={8}
           className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#5B7CFA]"
         />
       </div>

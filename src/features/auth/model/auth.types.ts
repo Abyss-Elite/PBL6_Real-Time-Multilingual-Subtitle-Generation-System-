@@ -28,6 +28,17 @@ export interface AuthResponse {
   
 }
 
+export interface RegisterResponse {
+  success: boolean;
+  message: string;
+  data: { email: string };
+}
+
+export interface MessageResponse {
+  success: boolean;
+  message: string;
+}
+
 export interface ForgotPasswordResponse {
   success: boolean;
   message: string;

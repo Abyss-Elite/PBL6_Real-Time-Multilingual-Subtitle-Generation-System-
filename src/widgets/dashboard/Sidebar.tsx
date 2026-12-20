@@ -2,39 +2,48 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { translate, type TranslationKey } from "@/shared/i18n";
+import { useAppSettings } from "@/shared/settings/SettingsProvider";
+import { clearAuthSession } from "@/lib/api/client";
+import { logout } from "@/features/auth/api/auth.api";
 
 const menuItems = [
   {
-    label: "Dashboard",
+    label: "dashboard",
     href: "/dashboard",
     icon: "⌂",
   },
   {
-    label: "Live Subtitles",
+    label: "liveSubtitles",
     href: "/live",
     icon: "◉",
   },
   {
-    label: "Transcript History",
+    label: "transcriptHistory",
     href: "/transcript-history",
     icon: "◷",
   },
   {
-    label: "Settings",
+    label: "settings",
     href: "/settings",
     icon: "⚙",
   },
-];
+] as const satisfies ReadonlyArray<{
+  label: TranslationKey;
+  href: string;
+  icon: string;
+}>;
 
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { preferences } = useAppSettings();
+  const t = (key: TranslationKey) =>
+    translate(preferences.displayLanguage, key);
 
-  function handleLogout() {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-
+  async function handleLogout() {
+    try { await logout(); } catch { /* Clear local credentials even if the server is unreachable. */ }
+    clearAuthSession();
     router.push("/login");
   }
 
@@ -55,7 +64,7 @@ export function Sidebar() {
           </p>
 
           <p className="text-xs text-slate-400">
-            Learn through language
+            {t("tagline")}
           </p>
         </div>
       </Link>
@@ -63,7 +72,7 @@ export function Sidebar() {
       {/* Menu */}
       <div className="mt-14">
         <p className="px-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-          Menu
+          {t("menu")}
         </p>
 
         <nav className="mt-4 flex flex-col gap-2">
@@ -92,7 +101,7 @@ export function Sidebar() {
                   {item.icon}
                 </span>
 
-                <span>{item.label}</span>
+                <span>{t(item.label)}</span>
 
                 {isActive && (
                   <span className="ml-auto h-2 w-2 rounded-full bg-[#5B7CFA]" />
@@ -111,7 +120,7 @@ export function Sidebar() {
           </p>
 
           <p className="mt-1 text-xs text-slate-400">
-            Real-time multilingual subtitles
+            {t("productDescription")}
           </p>
         </div>
 
@@ -123,7 +132,7 @@ export function Sidebar() {
             ⇥
           </span>
 
-          Logout
+          {t("logout")}
         </button>
       </div>
     </aside>

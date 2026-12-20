@@ -1,3 +1,8 @@
+"use client";
+
+import { translate } from "@/shared/i18n";
+import { useAppSettings } from "@/shared/settings/SettingsProvider";
+
 interface Session {
   id: string;
   sourceLanguage: string;
@@ -8,21 +13,27 @@ interface Session {
 
 interface RecentSessionsProps {
   sessions: Session[];
+  loading?: boolean;
 }
 
 export function RecentSessions({
   sessions,
+  loading = false,
 }: RecentSessionsProps) {
+  const { preferences } = useAppSettings();
+  const t = (key: Parameters<typeof translate>[1]) =>
+    translate(preferences.displayLanguage, key);
+
   return (
     <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-bold text-slate-800">
-            Recent sessions
+            {t("recentSessions")}
           </h2>
 
           <p className="mt-1 text-sm text-slate-500">
-            Your latest subtitle sessions.
+            {t("latestSubtitleSessions")}
           </p>
         </div>
 
@@ -30,14 +41,18 @@ export function RecentSessions({
           href="/transcript-history"
           className="text-sm font-medium text-[#5B7CFA] hover:underline"
         >
-          View all
+          {t("viewAll")}
         </a>
       </div>
 
       <div className="mt-5 space-y-3">
-        {sessions.length === 0 ? (
+        {loading ? (
+          <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-400" aria-busy="true">
+            Loading sessions…
+          </div>
+        ) : sessions.length === 0 ? (
           <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-400">
-            No sessions yet. Start your first live session!
+            {t("noSessionsYet")}
           </div>
         ) : (
           sessions.map((session) => (

@@ -7,6 +7,8 @@ import {
   getTranscriptHistory,
   type HistoryItem,
 } from "@/features/transcript/api/transcript-history.api";
+import { translate } from "@/shared/i18n";
+import { useAppSettings } from "@/shared/settings/SettingsProvider";
 
 interface Translation {
   id: string;
@@ -48,24 +50,24 @@ interface TranscriptDetail {
   segments: TranscriptSegment[];
 }
 
-function formatDate(date: string | null) {
+function formatDate(date: string | null, locale: string) {
   if (!date) {
     return "-";
   }
 
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
   }).format(new Date(date));
 }
 
-function formatTime(date: string | null) {
+function formatTime(date: string | null, locale: string) {
   if (!date) {
     return "-";
   }
 
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(date));
@@ -116,6 +118,9 @@ function getLanguageFlag(code: string) {
 }
 
 export default function TranscriptHistoryPage() {
+  const { preferences } = useAppSettings();
+  const t = (key: Parameters<typeof translate>[1]) =>
+    translate(preferences.displayLanguage, key);
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(
     null,
@@ -183,7 +188,7 @@ export default function TranscriptHistoryPage() {
         setDetailLoading(true);
 
         const data =
-          await getTranscriptDetail(selectedId ?? "");
+          await getTranscriptDetail<TranscriptDetail>(selectedId ?? "");
 
         if (!ignore) {
           setSelectedDetail(data);
@@ -274,16 +279,15 @@ export default function TranscriptHistoryPage() {
         <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm text-slate-400">
-              Learning history
+              {t("learningHistory")}
             </p>
 
             <h1 className="mt-1 text-2xl font-bold text-slate-800">
-              Transcript History
+              {t("transcriptHistory")}
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Review your previous subtitle sessions and
-              translations.
+              {t("reviewSessions")}
             </p>
           </div>
 
@@ -294,12 +298,12 @@ export default function TranscriptHistoryPage() {
           <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <div className="mb-5">
               <h2 className="font-semibold text-slate-800">
-                Transcript History
+                {t("transcriptHistory")}
               </h2>
 
               <p className="mt-1 text-sm text-slate-400">
-                {items.length} session
-                {items.length !== 1 ? "s" : ""} found
+                {(items.length === 1 ? t("sessionFound") : t("sessionsFound"))
+                  .replace("{count}", String(items.length))}
               </p>
             </div>
 
@@ -316,7 +320,7 @@ export default function TranscriptHistoryPage() {
                   onChange={(event) =>
                     setSearch(event.target.value)
                   }
-                  placeholder="Search by session or language..."
+                  placeholder={t("searchSession")}
                   className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-[#5B7CFA]"
                 />
               </div>
@@ -331,7 +335,7 @@ export default function TranscriptHistoryPage() {
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-[#5B7CFA]"
               >
                 <option value="all">
-                  All languages
+                  {t("allLanguages")}
                 </option>
 
                 {languages.map((language) => (
@@ -348,17 +352,17 @@ export default function TranscriptHistoryPage() {
 
             {/* Table header */}
             <div className="hidden grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 md:grid">
-              <span>Session</span>
-              <span>Languages</span>
-              <span>Date</span>
-              <span>Status</span>
+              <span>{t("session")}</span>
+              <span>{t("languages")}</span>
+              <span>{t("date")}</span>
+              <span>{t("status")}</span>
             </div>
 
             {/* Loading */}
             {loading && (
               <div className="flex min-h-64 items-center justify-center">
                 <p className="text-sm text-slate-400">
-                  Loading transcript history...
+                  {t("loadingHistory")}
                 </p>
               </div>
             )}
@@ -380,12 +384,11 @@ export default function TranscriptHistoryPage() {
                   </span>
 
                   <p className="mt-3 font-medium text-slate-600">
-                    No transcript sessions found
+                    {t("noHistory")}
                   </p>
 
                   <p className="mt-1 text-sm text-slate-400">
-                    Your completed subtitle sessions will
-                    appear here.
+                    {t("completedSessions")}
                   </p>
                 </div>
               )}
@@ -412,8 +415,7 @@ export default function TranscriptHistoryPage() {
                     {/* Session */}
                     <div>
                       <p className="truncate text-sm font-semibold text-slate-700">
-                        {item.title ||
-                          "Untitled session"}
+                        {item.title || t("untitledSession")}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-400">
@@ -470,6 +472,7 @@ export default function TranscriptHistoryPage() {
                         {formatDate(
                           item.startedAt ||
                             item.createdAt,
+                          preferences.displayLanguage,
                         )}
                       </p>
 
@@ -477,6 +480,7 @@ export default function TranscriptHistoryPage() {
                         {formatTime(
                           item.startedAt ||
                             item.createdAt,
+                          preferences.displayLanguage,
                         )}
                       </p>
                     </div>
@@ -507,14 +511,13 @@ export default function TranscriptHistoryPage() {
           <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <div className="border-b border-slate-100 pb-5">
               <p className="text-xs font-medium text-slate-400">
-                SESSION DETAILS
+                {t("sessionDetails")}
               </p>
 
               {selectedDetail && (
                 <>
                   <h2 className="mt-2 text-lg font-bold text-slate-800">
-                    {selectedDetail.title ||
-                      "Untitled session"}
+                    {selectedDetail.title || t("untitledSession")}
                   </h2>
 
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -554,7 +557,7 @@ export default function TranscriptHistoryPage() {
             {detailLoading && (
               <div className="flex min-h-80 items-center justify-center">
                 <p className="text-sm text-slate-400">
-                  Loading transcript...
+                  {t("loadingTranscript")}
                 </p>
               </div>
             )}
@@ -568,8 +571,7 @@ export default function TranscriptHistoryPage() {
                   </span>
 
                   <p className="mt-3 text-sm text-slate-400">
-                    Select a session to view its
-                    transcript.
+                    {t("selectSession")}
                   </p>
                 </div>
               )}
@@ -638,8 +640,7 @@ export default function TranscriptHistoryPage() {
                   {selectedDetail.segments.length ===
                     0 && (
                     <p className="py-10 text-center text-sm text-slate-400">
-                      No transcript segments are
-                      available for this session.
+                      {t("noSegments")}
                     </p>
                   )}
                 </div>

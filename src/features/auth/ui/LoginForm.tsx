@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { login } from "../api/auth.api";
@@ -13,6 +13,15 @@ export function LoginForm() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const registrationNotice = sessionStorage.getItem("registrationNotice");
+    if (registrationNotice) {
+      setNotice(registrationNotice);
+      sessionStorage.removeItem("registrationNotice");
+    }
+  }, []);
 
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>
@@ -48,6 +57,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      {notice && <div role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">{notice}</div>}
       {error && (
         <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-500">
           {error}
@@ -91,17 +101,6 @@ export function LoginForm() {
             required
             className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#5B7CFA]"
         />
-      </div>
-
-      <div className="flex items-center gap-2">
-        <input type="checkbox" id="remember" />
-
-        <label
-          htmlFor="remember"
-          className="text-sm text-slate-500"
-        >
-          Remember me
-        </label>
       </div>
 
       <button

@@ -4,21 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/widgets/dashboard/DashboardLayout";
 import { updateProfile } from "@/features/auth/api/auth.api";
+import { translate } from "@/shared/i18n";
+import { useAppSettings } from "@/shared/settings/SettingsProvider";
 import {
   saveCurrentUser,
   useCurrentUser,
 } from "@/entities/user/model/useCurrentUser";
 
-interface StoredUser {
-  id: string;
-  email: string;
-  displayName: string | null;
-}
-
 export default function ProfilePage() {
   const router = useRouter();
-
   const user = useCurrentUser();
+  const { preferences } = useAppSettings();
+  const t = (key: Parameters<typeof translate>[1]) =>
+    translate(preferences.displayLanguage, key);
 
   const [displayName, setDisplayName] = useState(
   () => user?.displayName || "",
@@ -60,21 +58,21 @@ router.push("/dashboard");
           onClick={() => router.push("/settings")}
           className="mb-6 text-sm font-medium text-[#5B7CFA] hover:underline"
         >
-          ← Back to settings
+          ← {t("backToSettings")}
         </button>
 
         <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm md:p-8">
           <div>
             <p className="text-sm text-slate-400">
-              Account
+              {t("account")}
             </p>
 
             <h1 className="mt-1 text-2xl font-bold text-slate-800">
-              Edit profile
+              {t("editProfile")}
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Update your personal information.
+              {t("updatePersonalInfo")}
             </p>
           </div>
 
@@ -102,14 +100,14 @@ router.push("/dashboard");
 
             <div>
               <label className="text-sm font-medium text-slate-700">
-                Display name
+                {t("displayName")}
               </label>
 
               <input
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Enter your display name"
+                placeholder={t("enterDisplayName")}
                 required
                 className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#5B7CFA]"
               />
@@ -117,7 +115,7 @@ router.push("/dashboard");
 
             <div>
               <label className="text-sm font-medium text-slate-700">
-                Email address
+                {t("emailAddress")}
               </label>
 
               <input
@@ -128,7 +126,7 @@ router.push("/dashboard");
               />
 
               <p className="mt-2 text-xs text-slate-400">
-                Your email address cannot be changed here.
+                {t("emailCannotChange")}
               </p>
             </div>
 
@@ -144,14 +142,14 @@ router.push("/dashboard");
                 onClick={() => router.push("/settings")}
                 className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
               >
-                Cancel
+                {t("cancel")}
               </button>
 
               <button
                 type="submit"
                 className="rounded-xl bg-[#5B7CFA] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90"
               >
-                Save profile
+                {t("saveProfile")}
               </button>
             </div>
           </form>
