@@ -4,27 +4,43 @@ import type {
   TranscriptSegment,
 } from "../model/subtitle-session.types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  return (configured || "http://localhost:4000/api").replace(/\/+$/, "");
+}
 
 async function request<T>(
   path: string,
   options?: RequestInit
 ): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options?.headers,
-    },
-  });
+  const headers = new Headers(options?.headers);
+  headers.set("Content-Type", "application/json");
 
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.message || "Request failed");
+  if (typeof window !== "undefined") {
+    const accessToken = localStorage.getItem("accessToken");
+    if (accessToken) {
+      headers.set("Authorization", `Bearer ${accessToken}`);
+    }
   }
 
-  return result.data as T;
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    ...options,
+    credentials: "include",
+    headers,
+  });
+
+  let result: { data?: T; message?: string } | null = null;
+  try {
+    result = await response.json();
+  } catch {
+    result = null;
+  }
+
+  if (!response.ok) {
+    throw new Error(result?.message || `Request failed (${response.status})`);
+  }
+
+  return (result?.data ?? result) as T;
 }
 
 export function createSubtitleSession(

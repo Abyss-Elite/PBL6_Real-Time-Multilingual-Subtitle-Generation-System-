@@ -1,9 +1,10 @@
 import type { Language } from "../model/language.types";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+import { getApiBaseUrl } from "@/entities/subtitle-session/api/subtitle-session.api";
 
 export async function getLanguages(): Promise<Language[]> {
-  const response = await fetch(`${API_URL}/languages`);
+  const response = await fetch(`${getApiBaseUrl()}/languages`, {
+    credentials: "include",
+  });
 
   if (!response.ok) {
     throw new Error("Failed to fetch languages");
@@ -18,7 +19,8 @@ export async function getLanguageByCode(
   code: string,
 ): Promise<Language> {
   const response = await fetch(
-    `${API_URL}/languages/${encodeURIComponent(code)}`,
+    `${getApiBaseUrl()}/languages/${encodeURIComponent(code)}`,
+    { credentials: "include" },
   );
 
   if (!response.ok) {

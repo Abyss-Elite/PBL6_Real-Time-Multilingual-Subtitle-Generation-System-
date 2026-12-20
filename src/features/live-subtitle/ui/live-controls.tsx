@@ -1,15 +1,23 @@
 "use client";
 
 interface LiveControlsProps {
-  status: "idle" | "starting" | "active" | "stopping";
+  status:
+    | "idle"
+    | "starting"
+    | "active"
+    | "stopping"
+    | "completed"
+    | "failed";
   onStart: () => void;
   onStop: () => void;
+  connectionState?: "disconnected" | "connecting" | "open" | "error";
 }
 
 export default function LiveControls({
   status,
   onStart,
   onStop,
+  connectionState,
 }: LiveControlsProps) {
   const isActive = status === "active";
   const isLoading = status === "starting" || status === "stopping";
@@ -18,9 +26,14 @@ export default function LiveControls({
     <div className="rounded-xl border border-slate-200 bg-white p-6">
       <div className="mb-5 flex items-center justify-between">
         <h2 className="text-lg font-semibold">Live Controls</h2>
-        <span className="text-sm capitalize text-slate-500">
-          {status}
-        </span>
+        <div className="text-right">
+          <div className="text-sm capitalize text-slate-500">{status}</div>
+          {connectionState && (
+            <div className="text-xs text-slate-400">
+              SSE: {connectionState}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="flex gap-3">
