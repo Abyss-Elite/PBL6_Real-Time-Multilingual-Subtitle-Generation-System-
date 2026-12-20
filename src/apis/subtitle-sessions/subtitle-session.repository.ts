@@ -3,12 +3,14 @@ import { SubtitleSession } from "../../entities/subtitle-session.entity";
 import { SessionTargetLanguage } from "../../entities/session-target-language.entity";
 import { TranscriptSegment } from "../../entities/transcript-segment.entity";
 import { Language } from "../../entities/language.entity";
+import { User } from "../../entities/user.entity";
 import type { CreateSubtitleSessionDto } from "./subtitle-session.schema";
 
 export class SubtitleSessionRepository {
   private sessions = AppDataSource.getRepository(SubtitleSession);
   private segments = AppDataSource.getRepository(TranscriptSegment);
   private languages = AppDataSource.getRepository(Language);
+  private users = AppDataSource.getRepository(User);
 
   async findLanguages(codes: string[]) {
     return this.languages
@@ -17,22 +19,38 @@ export class SubtitleSessionRepository {
       .getMany();
   }
 
-  async create(data: CreateSubtitleSessionDto) {
+  async create(data: CreateSubtitleSessionDto, userId: string) {
     return AppDataSource.transaction(async (manager) => {
+      const sourceLanguage = await manager
+        .getRepository(Language)
+        .findOneByOrFail({ code: data.sourceLanguageCode });
+      const user = await manager
+        .getRepository(User)
+        .findOneByOrFail({ id: userId });
       const session = manager.create(SubtitleSession, {
+        userId,
+        user,
         sourceLanguageCode: data.sourceLanguageCode,
+        sourceLanguage,
         autoDetectSourceLanguage: data.autoDetectSourceLanguage,
         title: data.title ?? null,
       });
 
       const savedSession = await manager.save(session);
 
-      const targets = data.targetLanguageCodes.map((languageCode) =>
-        manager.create(SessionTargetLanguage, {
+      const targetRepository = manager.getRepository(SessionTargetLanguage);
+      const targets: SessionTargetLanguage[] = [];
+      for (const languageCode of data.targetLanguageCodes) {
+        const language = await manager
+          .getRepository(Language)
+          .findOneByOrFail({ code: languageCode });
+        targets.push(targetRepository.create({
           sessionId: savedSession.id,
           languageCode,
-        })
-      );
+          session: savedSession,
+          language,
+        }));
+      }
 
       await manager.save(targets);
 
@@ -43,11 +61,17 @@ export class SubtitleSessionRepository {
   async findById(id: string) {
     return this.sessions.findOne({
       where: { id },
-      relations: { targetLanguages: true },
+      relations: { targetLanguages: true, user: true },
     });
   }
 
-  async save(session: SubtitleSession) {
+  async save(session: SubtitleSession, userId?: string) {
+    if (userId) {
+      const user = await this.users.findOneByOrFail({ id: userId });
+      session.userId = userId;
+      session.user = user;
+    }
+
     return this.sessions.save(session);
   }
 

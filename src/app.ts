@@ -17,18 +17,28 @@ import { createLanguageRouter } from "./apis/languages/language.router";
 import { HttpError } from "./apis/languages/language.schema";
 import settingRouter from "./apis/settings/setting.route";
 import { settingSwagger } from "./apis/settings/setting.swagger";
+import internalSubtitlesRouter from "./apis/internal-subtitles/internal-subtitles.router";
+import { internalSubtitlesSwagger } from "./apis/internal-subtitles/internal-subtitles.swagger";
 import {
   languageSwaggerPaths,
   languageSwaggerSchemas,
 } from "./apis/languages/language.swagger";
 
 const app = express();
+const configuredOrigins = process.env.CORS_ORIGIN
+  ?.split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const corsOrigins =
+  configuredOrigins && configuredOrigins.length > 0
+    ? configuredOrigins
+    : ["http://localhost:3000", "http://localhost:3001"];
 
 app.use(helmet());
 
 app.use(
   cors({
-    origin: ["http://localhost:3000", "http://localhost:3001"],
+    origin: corsOrigins,
     credentials: true,
   }),
 );
@@ -37,7 +47,7 @@ app.use(express.json());
 
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN || "http://localhost:3000",
+    origin: process.env.CORS_ORIGIN || "http://localhost:3001",
   }),
 );
 
@@ -86,50 +96,52 @@ const requireAuth: RequestHandler = (_req, res) => {
 
 
 app.use(
-  "/api/v1",
+  "/api",
   createLanguageRouter(AppDataSource, requireAuth),
 );
 
-app.use("/api/v1/subtitle-sessions", subtitleSessionRouter);
-app.use("/api/v1/settings", settingRouter);
-const swaggerDocument = {
-  openapi: "3.0.0",
+app.use("/api/subtitle-sessions", subtitleSessionRouter);
+app.use("/api/settings", settingRouter);
+app.use("/api/internal", internalSubtitlesRouter);
+// const swaggerDocument = {
+//   openapi: "3.0.0",
 
-  info: {
-    title: "PBL6 Backend API",
-    version: "1.0.0",
-    description:
-      "API documentation for Real-Time Multilingual Subtitle Generation System",
-  },
+//   info: {
+//     title: "PBL6 Backend API",
+//     version: "1.0.0",
+//     description:
+//       "API documentation for Real-Time Multilingual Subtitle Generation System",
+//   },
 
-  servers: [
-    {
-      url: `http://localhost:${process.env.PORT || 3000}`,
-      description: "Local development server",
-    },
-  ],
+//   servers: [
+//     {
+//       url: `http://localhost:${process.env.PORT || 3000}`,
+//       description: "Local development server",
+//     },
+//   ],
 
-  components: {
-    securitySchemes: {
-      bearerAuth: {
-        type: "http",
-        scheme: "bearer",
-        bearerFormat: "JWT",
-      },
-    },
+//   components: {
+//     securitySchemes: {
+//       bearerAuth: {
+//         type: "http",
+//         scheme: "bearer",
+//         bearerFormat: "JWT",
+//       },
+//     },
 
-    schemas: {
-      ...languageSwaggerSchemas,
-      ...settingSwagger.components.schemas,
-    },
-  },
+//     schemas: {
+//       ...languageSwaggerSchemas,
+//       ...settingSwagger.components.schemas,
+//     },
+//   },
 
-  paths: {
-    ...languageSwaggerPaths,
-    ...subtitleSessionSwagger.paths,
-    ...settingSwagger.paths,
-  },
-};
+//   paths: {
+//     ...languageSwaggerPaths,
+//     ...subtitleSessionSwagger.paths,
+//     ...settingSwagger.paths,
+//     ...internalSubtitlesSwagger.paths,
+//   },
+// };
 
 app.use(
   "/api-docs",

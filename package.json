@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
+    "test": "tsx --test src/apis/internal-subtitles/*.test.ts src/apis/subtitle-sessions/*.test.ts src/realtime/*.test.ts",
     "start": "node dist/index.js",
     "seed": "tsx src/database/seed.ts",
     "typecheck": "tsc --noEmit",

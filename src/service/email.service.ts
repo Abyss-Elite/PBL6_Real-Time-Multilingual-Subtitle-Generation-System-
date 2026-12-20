@@ -25,7 +25,7 @@ function createTransport() {
 }
 
 function frontendUrl(path: string, token: string): string {
-  const baseUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || "http://localhost:3000")
+  const baseUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || "http://localhost:3001")
     .replace(/\/$/, "");
   return `${baseUrl}/${path}?token=${encodeURIComponent(token)}`;
 }

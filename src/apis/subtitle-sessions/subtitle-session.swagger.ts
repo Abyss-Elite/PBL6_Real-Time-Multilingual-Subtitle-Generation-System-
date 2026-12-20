@@ -1,6 +1,6 @@
 export const subtitleSessionSwagger = {
   paths: {
-    "/api/v1/subtitle-sessions": {
+    "/api/subtitle-sessions": {
       post: {
         tags: ["Subtitle Sessions"],
         summary: "Create subtitle session",
@@ -46,7 +46,7 @@ export const subtitleSessionSwagger = {
         },
       },
     },
-    "/api/v1/subtitle-sessions/{id}": {
+    "/api/subtitle-sessions/{id}": {
       get: {
         tags: ["Subtitle Sessions"],
         summary: "Get subtitle session",
@@ -66,11 +66,17 @@ export const subtitleSessionSwagger = {
     },
     ...Object.fromEntries(
       ["start", "stop"].map((action) => [
-        `/api/v1/subtitle-sessions/{id}/${action}`,
+        `/api/subtitle-sessions/{id}/${action}`,
         {
           patch: {
             tags: ["Subtitle Sessions"],
             summary: `${action} subtitle session`,
+            ...(action === "stop"
+              ? {
+                  description:
+                  "Asks BE1 to stop processing; the database status remains active or paused until BE1 sends its completion callback.",
+                }
+              : {}),
             parameters: [
               {
                 in: "path",
@@ -88,7 +94,7 @@ export const subtitleSessionSwagger = {
         },
       ])
     ),
-    "/api/v1/subtitle-sessions/{id}/segments": {
+    "/api/subtitle-sessions/{id}/segments": {
       get: {
         tags: ["Subtitle Sessions"],
         summary: "Get transcript segments with translations",
@@ -112,6 +118,37 @@ export const subtitleSessionSwagger = {
         ],
         responses: {
           200: { description: "Transcript segments" },
+        },
+      },
+    },
+    "/api/subtitle-sessions/{id}/events": {
+      get: {
+        tags: ["Subtitle Sessions"],
+        summary: "Subscribe to session subtitle events",
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            in: "header",
+            name: "Last-Event-ID",
+            required: false,
+            schema: { type: "integer", minimum: 0 },
+          },
+        ],
+        responses: {
+          200: {
+            description: "Server-sent subtitle and lifecycle events",
+            content: {
+              "text/event-stream": {
+                schema: { type: "string" },
+              },
+            },
+          },
+          404: { description: "Session not found" },
         },
       },
     },
