@@ -1,39 +1,94 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import LanguageSettings from "@/features/language-settings/ui/language-settings";
 import LiveControls from "@/features/live-subtitle/ui/live-controls";
 import SubtitleList from "@/features/live-subtitle/ui/subtitle-list";
+import { useSubtitleEvents } from "@/features/live-subtitle/model/use-subtitle-events";
+import { PcmAudioCapture } from "@/shared/audio/pcm-audio-capture";
+import {
+  createAiAudioClient,
+  DEFAULT_BE1_AUDIO_CHUNK_URL,
+  type AiAudioClient,
+} from "@/shared/realtime/ai-audio-client";
 
 import {
   createSubtitleSession,
+  getSubtitleSession,
   startSubtitleSession,
   stopSubtitleSession,
-  getSubtitleSegments,
 } from "@/entities/subtitle-session/api/subtitle-session.api";
 
-import type {
-  TranscriptSegment,
-} from "@/entities/subtitle-session/model/subtitle-session.types";
+type LiveStatus =
+  | "idle"
+  | "starting"
+  | "active"
+  | "stopping"
+  | "completed"
+  | "failed";
 
-type LiveStatus = "idle" | "starting" | "active" | "stopping";
+const COMPLETION_TIMEOUT_MS = 30_000;
 
 export default function LiveSubtitlePage() {
   const [sourceLanguage, setSourceLanguage] = useState("vi");
   const [targetLanguages, setTargetLanguages] = useState<string[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [status, setStatus] = useState<LiveStatus>("idle");
-  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const captureRef = useRef<PcmAudioCapture | null>(null);
+  const aiClientRef = useRef<AiAudioClient | null>(null);
+  const completionTimeoutRef = useRef<number | null>(null);
+
+  const mockMode =
+    process.env.NODE_ENV !== "production" &&
+    process.env.NEXT_PUBLIC_ENABLE_MOCK_MODE === "true";
+
+  const handleSessionCompleted = useCallback(() => {
+    if (completionTimeoutRef.current !== null) {
+      window.clearTimeout(completionTimeoutRef.current);
+      completionTimeoutRef.current = null;
+    }
+    setStatus((current) =>
+      current === "stopping" || current === "failed"
+        ? "completed"
+        : "idle",
+    );
+  }, []);
+
+  const {
+    segments,
+    connectionState,
+    error: sseError,
+    close: closeSse,
+  } = useSubtitleEvents({
+    sessionId,
+    enabled:
+      status === "starting" ||
+      status === "active" ||
+      status === "stopping",
+    onSessionCompleted: handleSessionCompleted,
+  });
 
   const handleStart = async () => {
-    if (!sourceLanguage || targetLanguages.length === 0) {
-      setError("Please select a source and at least one target language.");
+    if (!sourceLanguage) {
+      setError("Please select a source language.");
       return;
     }
-
+    if (targetLanguages.length === 0) {
+      setError("Please select at least one target language.");
+      return;
+    }
     if (targetLanguages.length > 2) {
       setError("You can select a maximum of 2 target languages.");
+      return;
+    }
+    if (
+      new Set(targetLanguages).size !== targetLanguages.length ||
+      targetLanguages.includes(sourceLanguage)
+    ) {
+      setError(
+        "Target languages must be unique and cannot match the source language.",
+      );
       return;
     }
 
@@ -41,6 +96,21 @@ export default function LiveSubtitlePage() {
     setStatus("starting");
 
     try {
+      let aiClient: AiAudioClient | null = null;
+      const pendingChunks: ArrayBuffer[] = [];
+
+      if (!mockMode) {
+        const capture = new PcmAudioCapture();
+        captureRef.current = capture;
+        await capture.start((chunk) => {
+          if (aiClient) {
+            aiClient.sendPcmChunk(chunk);
+            return;
+          }
+          pendingChunks.push(chunk);
+        });
+      }
+
       const session = await createSubtitleSession({
         sourceLanguageCode: sourceLanguage,
         targetLanguageCodes: targetLanguages,
@@ -50,11 +120,44 @@ export default function LiveSubtitlePage() {
       const activeSession = await startSubtitleSession(session.id);
 
       setSessionId(activeSession.id);
-      setSegments([]);
-      setStatus("active");
+
+      aiClient = createAiAudioClient(
+        {
+          audioChunkUrl:
+            process.env.NEXT_PUBLIC_BE1_AUDIO_CHUNK_URL ||
+            DEFAULT_BE1_AUDIO_CHUNK_URL,
+          sessionId: activeSession.id,
+          sourceLanguageCode: sourceLanguage,
+          targetLanguageCodes: targetLanguages,
+        },
+        mockMode,
+      );
+      aiClientRef.current = aiClient;
+      aiClient.onError?.((aiError) => setError(aiError.message));
+
+      try {
+        await aiClient.connect();
+        if (!mockMode) {
+          pendingChunks.forEach((chunk) => aiClient?.sendPcmChunk(chunk));
+          pendingChunks.length = 0;
+        }
+        setStatus("active");
+      } catch (aiError) {
+        await captureRef.current?.stop();
+        captureRef.current = null;
+        setError(
+          aiError instanceof Error
+            ? aiError.message
+            : "BE1 audio connection is unavailable.",
+        );
+        setStatus("active");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start session");
       setStatus("idle");
+      await captureRef.current?.stop();
+      captureRef.current = null;
+      aiClientRef.current = null;
     }
   };
 
@@ -65,8 +168,48 @@ export default function LiveSubtitlePage() {
     setError(null);
 
     try {
+      await captureRef.current?.stop();
+      captureRef.current = null;
+      let finalizeError: Error | null = null;
+      try {
+        await aiClientRef.current?.finalize();
+      } catch (err) {
+        finalizeError =
+          err instanceof Error
+            ? err
+            : new Error("Failed to finish sending audio to BE1.");
+      }
       await stopSubtitleSession(sessionId);
-      setStatus("idle");
+      aiClientRef.current?.close();
+      aiClientRef.current = null;
+      completionTimeoutRef.current = window.setTimeout(() => {
+        void (async () => {
+          try {
+            const currentSession = await getSubtitleSession(sessionId);
+            if (currentSession.status === "completed") {
+              setStatus("completed");
+              return;
+            }
+
+            setError(
+              "BE1 did not confirm session completion. Please check the BE1 callback.",
+            );
+            setStatus("failed");
+          } catch (recoveryError) {
+            setError(
+              recoveryError instanceof Error
+                ? recoveryError.message
+                : "Failed to verify session completion.",
+            );
+            setStatus("failed");
+          } finally {
+            completionTimeoutRef.current = null;
+          }
+        })();
+      }, COMPLETION_TIMEOUT_MS);
+      if (finalizeError) {
+        setError(`Session stopped, but BE1 audio delivery failed: ${finalizeError.message}`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to stop session");
       setStatus("active");
@@ -74,60 +217,61 @@ export default function LiveSubtitlePage() {
   };
 
   useEffect(() => {
-    if (!sessionId || status !== "active") return;
-
-    const loadSegments = async () => {
-      try {
-        const data = await getSubtitleSegments(sessionId);
-        setSegments(data);
-      } catch (err) {
-        console.error("Failed to load segments:", err);
+    return () => {
+      if (completionTimeoutRef.current !== null) {
+        window.clearTimeout(completionTimeoutRef.current);
       }
+      void captureRef.current?.stop();
+      aiClientRef.current?.close();
+      closeSse();
     };
-
-    void loadSegments();
-
-    const interval = setInterval(() => {
-      void loadSegments();
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, [sessionId, status]);
+  }, [closeSse]);
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Live Subtitles
-          </h1>
-          <p className="mt-1 text-slate-500">
-            Real-time multilingual subtitle generation
-          </p>
-        </div>
-
-        <LanguageSettings
-          sourceLanguage={sourceLanguage}
-          targetLanguages={targetLanguages}
-          onSourceChange={setSourceLanguage}
-          onTargetLanguagesChange={setTargetLanguages}
-          disabled={status !== "idle"}
-        />
-
-        <LiveControls
-          status={status}
-          onStart={handleStart}
-          onStop={handleStop}
-        />
-
-        {error && (
-          <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-600">
-            {error}
-          </div>
-        )}
-
-        <SubtitleList segments={segments} />
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">
+          Live Subtitles
+        </h1>
+        <p className="mt-1 text-slate-500">
+          Real-time multilingual subtitle generation
+        </p>
       </div>
-    </main>
+
+      <LanguageSettings
+        sourceLanguage={sourceLanguage}
+        targetLanguages={targetLanguages}
+        onSourceChange={setSourceLanguage}
+        onTargetLanguagesChange={setTargetLanguages}
+        disabled={status !== "idle"}
+      />
+
+      <LiveControls
+        status={status}
+        onStart={handleStart}
+        onStop={handleStop}
+        connectionState={connectionState}
+      />
+
+      {mockMode && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          Mock/test mode: BE1 audio processing is disabled. Sessions and persisted subtitle events still use BE2/SSE.
+        </div>
+      )}
+
+      {!mockMode && status === "active" && !error && (
+        <div role="status" className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          PCM audio chunks are being sent to BE1. Session management and subtitle events use BE2.
+        </div>
+      )}
+
+      {(error || sseError) && (
+        <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-600">
+          {error || sseError}
+        </div>
+      )}
+
+      <SubtitleList segments={segments} />
+    </div>
   );
 }

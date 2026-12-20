@@ -28,7 +28,7 @@ export function WelcomeCard({ name }: WelcomeCardProps) {
 
       <div className="mt-6">
         <a
-          href="/live"
+          href="/live-subtitles"
           className="inline-flex rounded-xl bg-[#5B7CFA] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90"
         >
           {t("startLiveSession")}

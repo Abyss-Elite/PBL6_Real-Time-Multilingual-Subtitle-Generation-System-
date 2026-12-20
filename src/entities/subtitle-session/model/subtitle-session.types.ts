@@ -3,7 +3,8 @@ export type SubtitleSessionStatus =
   | "active"
   | "paused"
   | "completed"
-  | "failed";
+  | "failed"
+  | "stopping";
 
 export interface SessionTargetLanguage {
   sessionId: string;

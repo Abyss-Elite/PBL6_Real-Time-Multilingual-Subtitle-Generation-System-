@@ -84,12 +84,6 @@ export default function LanguageSettings({
     };
   }, []);
 
-  useEffect(() => {
-    if (disabled) {
-      setIsTargetOpen(false);
-    }
-  }, [disabled]);
-
   function handleSourceChange(code: string) {
     if (disabled) return;
 

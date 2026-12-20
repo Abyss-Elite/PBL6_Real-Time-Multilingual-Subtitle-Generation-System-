@@ -15,7 +15,7 @@ const menuItems = [
   },
   {
     label: "liveSubtitles",
-    href: "/live",
+    href: "/live-subtitles",
     icon: "◉",
   },
   {
