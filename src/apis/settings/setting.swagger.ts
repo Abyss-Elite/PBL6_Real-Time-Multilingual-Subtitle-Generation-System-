@@ -1,6 +1,6 @@
 export const settingSwagger = {
   paths: {
-    "/api/v1/settings/me": {
+    "/api/settings/me": {
       get: {
         tags: ["Settings"],
         summary: "Get current demo user settings",

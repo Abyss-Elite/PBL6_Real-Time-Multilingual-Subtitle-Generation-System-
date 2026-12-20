@@ -1,5 +1,5 @@
 export const languageSwaggerPaths = {
-  "/api/v1/languages": {
+  "/api/languages": {
     get: {
       tags: ["Languages"],
       summary: "List supported languages",
@@ -9,7 +9,7 @@ export const languageSwaggerPaths = {
     },
   },
 
-  "/api/v1/languages/{code}": {
+  "/api/languages/{code}": {
     get: {
       tags: ["Languages"],
       summary: "Get language by code",
@@ -28,7 +28,7 @@ export const languageSwaggerPaths = {
     },
   },
 
-  "/api/v1/users/me/target-languages": {
+  "/api/users/me/target-languages": {
     get: {
       tags: ["Languages"],
       summary: "Get my default target languages",
@@ -60,7 +60,7 @@ export const languageSwaggerPaths = {
     },
   },
 
-  "/api/v1/subtitle-sessions/{id}/languages": {
+  "/api/subtitle-sessions/{id}/languages": {
     get: {
       tags: ["Languages"],
       summary: "Get session languages",
