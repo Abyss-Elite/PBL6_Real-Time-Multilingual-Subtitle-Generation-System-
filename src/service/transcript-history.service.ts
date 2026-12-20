@@ -1,0 +1,217 @@
+import { AppDataSource } from "../config/data-source";
+import { SubtitleSession } from "../entities/subtitle-session.entity";
+import { TranscriptSegment } from "../entities/transcript-segment.entity";
+import { SegmentTranslation } from "../entities/segment-translation.entity";
+
+const sessionRepository =
+  AppDataSource.getRepository(SubtitleSession);
+
+const segmentRepository =
+  AppDataSource.getRepository(TranscriptSegment);
+
+const translationRepository =
+  AppDataSource.getRepository(SegmentTranslation);
+
+export async function getTranscriptHistory(
+  userId: string,
+) {
+  const sessions = await sessionRepository.find({
+    where: {
+      userId,
+    },
+    relations: {
+      sourceLanguage: true,
+      targetLanguages: {
+        language: true,
+      },
+    },
+    order: {
+      createdAt: "DESC",
+    },
+  });
+
+  return Promise.all(
+    sessions.map(async (session) => {
+      const segmentCount =
+        await segmentRepository.count({
+          where: {
+            sessionId: session.id,
+          },
+        });
+
+      const duration =
+        session.startedAt && session.endedAt
+          ? Math.max(
+              0,
+              Math.round(
+                (new Date(session.endedAt).getTime() -
+                  new Date(session.startedAt).getTime()) /
+                  1000,
+              ),
+            )
+          : null;
+
+      return {
+        id: session.id,
+        title: session.title,
+        status: session.status,
+
+        sourceLanguage: session.sourceLanguage
+          ? {
+              code: session.sourceLanguage.code,
+              name: session.sourceLanguage.name,
+              nativeName: session.sourceLanguage.nativeName,
+            }
+          : null,
+
+        targetLanguages: session.targetLanguages.map(
+          (target) => ({
+            code: target.language.code,
+            name: target.language.name,
+            nativeName: target.language.nativeName,
+          }),
+        ),
+
+        startedAt: session.startedAt,
+        endedAt: session.endedAt,
+        createdAt: session.createdAt,
+
+        durationSeconds: duration,
+        segmentCount,
+      };
+    }),
+  );
+}
+
+export async function getTranscriptHistoryDetail(
+  userId: string,
+  sessionId: string,
+) {
+  const session = await sessionRepository.findOne({
+    where: {
+      id: sessionId,
+      userId,
+    },
+    relations: {
+      sourceLanguage: true,
+      targetLanguages: {
+        language: true,
+      },
+    },
+  });
+
+  if (!session) {
+    throw new Error("SESSION_NOT_FOUND");
+  }
+
+  const segments = await segmentRepository.find({
+    where: {
+      sessionId,
+    },
+    order: {
+      sequenceNumber: "ASC",
+    },
+  });
+
+  const segmentIds = segments.map(
+    (segment) => segment.id,
+  );
+
+  const translations =
+    segmentIds.length > 0
+      ? await translationRepository
+          .createQueryBuilder("translation")
+          .leftJoinAndSelect(
+            "translation.targetLanguage",
+            "language",
+          )
+          .where(
+            "translation.segmentId IN (:...segmentIds)",
+            { segmentIds },
+          )
+          .getMany()
+      : [];
+
+  const translationsBySegment = new Map<
+    string,
+    typeof translations
+  >();
+
+  for (const translation of translations) {
+    const current =
+      translationsBySegment.get(
+        translation.segmentId,
+      ) || [];
+
+    current.push(translation);
+
+    translationsBySegment.set(
+      translation.segmentId,
+      current,
+    );
+  }
+
+  return {
+    id: session.id,
+    title: session.title,
+    status: session.status,
+
+    sourceLanguage: session.sourceLanguage
+      ? {
+          code: session.sourceLanguage.code,
+          name: session.sourceLanguage.name,
+        }
+      : null,
+
+    targetLanguages: session.targetLanguages.map(
+      (target) => ({
+        code: target.language.code,
+        name: target.language.name,
+      }),
+    ),
+
+    startedAt: session.startedAt,
+    endedAt: session.endedAt,
+    createdAt: session.createdAt,
+
+    segments: segments.map((segment) => ({
+      id: segment.id,
+      sequenceNumber: segment.sequenceNumber,
+      text: segment.text,
+      startMs: segment.startMs,
+      endMs: segment.endMs,
+      confidence: segment.confidence,
+
+      translations: (
+        translationsBySegment.get(segment.id) || []
+      ).map((translation) => ({
+        id: translation.id,
+        languageCode:
+          translation.targetLanguageCode,
+        languageName:
+          translation.targetLanguage?.name ||
+          translation.targetLanguageCode,
+        text: translation.translatedText,
+        modelName: translation.modelName,
+      })),
+    })),
+  };
+}
+
+export async function deleteTranscriptHistory(
+  userId: string,
+  sessionId: string,
+) {
+  const session = await sessionRepository.findOne({
+    where: {
+      id: sessionId,
+      userId,
+    },
+  });
+
+  if (!session) {
+    throw new Error("SESSION_NOT_FOUND");
+  }
+
+  await sessionRepository.remove(session);
+}

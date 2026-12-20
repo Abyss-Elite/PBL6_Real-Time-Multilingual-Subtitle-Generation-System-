@@ -12,12 +12,13 @@ import { TranscriptSegment } from "../entities/transcript-segment.entity";
 import { SegmentTranslation } from "../entities/segment-translation.entity";
 import { SessionMetric } from "../entities/session-metric.entity";
 import { ExportJob } from "../entities/export-job.entity";
+import { AuthActionToken } from "../entities/auth-action-token.entity";
 
 export const AppDataSource = new DataSource({
   type: "postgres",
 
   host: process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_PORT || 5432),
+  port: Number(process.env.DB_PORT || 5433),
   username: process.env.DB_USERNAME || "postgres",
   password: process.env.DB_PASSWORD || "",
   database: process.env.DB_DATABASE || "realtime_subtitle_db",
@@ -33,6 +34,7 @@ export const AppDataSource = new DataSource({
     SegmentTranslation,
     SessionMetric,
     ExportJob,
+    AuthActionToken,
   ],
 
   migrations: ["src/migrations/*{.ts,.js}"],

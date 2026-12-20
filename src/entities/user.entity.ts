@@ -23,8 +23,14 @@ export class User {
   @Column({ type: "varchar", length: 255, nullable: true })
   passwordHash!: string | null;
 
+  @Column({ type: "varchar", length: 255, nullable: true })
+  refreshTokenHash!: string | null;
+
   @Column({ type: "varchar", length: 100, nullable: true })
   displayName!: string | null;
+
+  @Column({ type: "timestamptz", nullable: true })
+  emailVerifiedAt!: Date | null;
 
   @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;
