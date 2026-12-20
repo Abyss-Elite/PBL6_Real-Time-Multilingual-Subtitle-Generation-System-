@@ -7,6 +7,11 @@ import {
   getTranscriptHistoryDetail,
 } from "../service/transcript-history.service";
 
+function getSessionId(req: AuthenticatedRequest): string {
+  const { id } = req.params;
+  return Array.isArray(id) ? id[0] ?? "" : id;
+}
+
 function handleError(
   error: unknown,
   res: Response,
@@ -62,7 +67,7 @@ export async function getHistoryDetail(
     const data =
       await getTranscriptHistoryDetail(
         req.user!.id,
-        req.params.id,
+        getSessionId(req),
       );
 
     res.status(200).json({
@@ -81,7 +86,7 @@ export async function removeHistory(
   try {
     await deleteTranscriptHistory(
       req.user!.id,
-      req.params.id,
+      getSessionId(req),
     );
 
     res.status(200).json({

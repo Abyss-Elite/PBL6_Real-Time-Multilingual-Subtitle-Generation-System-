@@ -29,6 +29,9 @@ export class User {
   @Column({ type: "varchar", length: 100, nullable: true })
   displayName!: string | null;
 
+  @Column({ type: "timestamptz", nullable: true })
+  emailVerifiedAt!: Date | null;
+
   @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;
 

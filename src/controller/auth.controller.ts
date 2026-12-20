@@ -8,7 +8,8 @@ import {
   registerUser,
   requestPasswordReset,
   resetUserPassword,
-  updateUserProfile
+  updateUserProfile,
+  verifyUserEmail,
 } from "../service/auth.service";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware";
 
@@ -20,9 +21,11 @@ function errorResponse(error: unknown, res: Response) {
     WEAK_PASSWORD: { status: 400, message: "Password must contain at least 8 characters" },
     EMAIL_EXISTS: { status: 409, message: "Email is already registered" },
     INVALID_CREDENTIALS: { status: 401, message: "Email or password is incorrect" },
+    EMAIL_NOT_VERIFIED: { status: 403, message: "Please verify your email before logging in" },
     USER_NOT_FOUND: { status: 404, message: "User not found" },
     INVALID_REFRESH_TOKEN: { status: 401, message: "Refresh token is invalid or expired" },
     INVALID_RESET_TOKEN: { status: 400, message: "Password reset token is invalid or expired" },
+    INVALID_VERIFICATION_TOKEN: { status: 400, message: "Email verification link is invalid or expired" },
   };
 
   const knownError = errors[code];
@@ -62,8 +65,26 @@ export async function register(req: Request, res: Response) {
 
     res.status(201).json({
       success: true,
-      message: "Registration successful",
+      message: "Registration successful. Check your email to activate your account.",
       data,
+    });
+  } catch (error) {
+    errorResponse(error, res);
+  }
+}
+
+export async function verifyEmail(req: Request, res: Response) {
+  try {
+    const { token } = req.body ?? {};
+    if (typeof token !== "string" || !token) {
+      res.status(400).json({ success: false, message: "token is required" });
+      return;
+    }
+
+    await verifyUserEmail(token);
+    res.status(200).json({
+      success: true,
+      message: "Email verified successfully. You can now log in.",
     });
   } catch (error) {
     errorResponse(error, res);
@@ -156,20 +177,11 @@ export async function forgotPassword(req: Request, res: Response) {
       return;
     }
 
-    const token = await requestPasswordReset(email);
-
-    // Prototype only: log the reset link instead of sending an email.
-    // Do not expose reset tokens in production responses.
-    if (token && process.env.NODE_ENV !== "production") {
-      const frontendUrl = process.env.CORS_ORIGIN || "http://localhost:3000";
-      console.info(
-        `[DEV PASSWORD RESET] ${frontendUrl}/reset-password?token=${token}`,
-      );
-    }
+    await requestPasswordReset(email);
 
     res.status(200).json({
       success: true,
-      message: "If the email is registered, password reset instructions will be provided.",
+      message: "If the email is registered, password reset instructions will be sent.",
     });
   } catch (error) {
     errorResponse(error, res);

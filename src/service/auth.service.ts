@@ -4,6 +4,12 @@ import jwt from "jsonwebtoken";
 import { createHash } from "node:crypto";
 import { AppDataSource } from "../config/data-source";
 import { User } from "../entities/user.entity";
+import {
+  issueAuthActionToken,
+  consumeAuthActionToken,
+  revokeAuthActionTokens,
+} from "./auth-action-token.service";
+import { sendPasswordResetEmail, sendVerificationEmail } from "./email.service";
 
 const userRepository = AppDataSource.getRepository(User);
 
@@ -92,10 +98,19 @@ export async function registerUser(input: {
     passwordHash: await bcrypt.hash(input.password, 12),
     displayName,
     refreshTokenHash: null,
+    emailVerifiedAt: null,
   });
 
   const savedUser = await userRepository.save(user);
-  return createTokenPair(savedUser);
+  try {
+    const token = await issueAuthActionToken(savedUser.id, "verify_email", 24 * 60 * 60 * 1000);
+    await sendVerificationEmail(savedUser.email, token);
+  } catch (error) {
+    await userRepository.remove(savedUser);
+    throw error;
+  }
+
+  return { email: savedUser.email };
 }
 
 export async function loginUser(input: {
@@ -115,7 +130,22 @@ export async function loginUser(input: {
     throw new Error("INVALID_CREDENTIALS");
   }
 
+  if (!user.emailVerifiedAt) {
+    throw new Error("EMAIL_NOT_VERIFIED");
+  }
+
   return createTokenPair(user);
+}
+
+export async function verifyUserEmail(token: string): Promise<void> {
+  const userId = await consumeAuthActionToken(token, "verify_email");
+  if (!userId) throw new Error("INVALID_VERIFICATION_TOKEN");
+
+  const user = await userRepository.findOne({ where: { id: userId } });
+  if (!user) throw new Error("INVALID_VERIFICATION_TOKEN");
+
+  user.emailVerifiedAt = new Date();
+  await userRepository.save(user);
 }
 
 export async function getUserById(userId: string) {
@@ -174,12 +204,15 @@ export async function requestPasswordReset(emailInput: string) {
   const user = await userRepository.findOne({ where: { email } });
 
   // Không tiết lộ email có tồn tại trong hệ thống hay không.
-  if (!user) {
-    return null;
-  }
+  if (!user || !user.emailVerifiedAt) return;
 
-  const { createPasswordResetToken } = await import("../utils/password-reset.store.js");
-  return createPasswordResetToken(user.id);
+  const token = await issueAuthActionToken(user.id, "reset_password", 15 * 60 * 1000);
+  try {
+    await sendPasswordResetEmail(user.email, token);
+  } catch (error) {
+    await revokeAuthActionTokens(user.id, "reset_password");
+    console.error("Password reset email delivery failed:", error);
+  }
 }
 
 export async function resetUserPassword(token: string, newPassword: string) {
@@ -187,8 +220,7 @@ export async function resetUserPassword(token: string, newPassword: string) {
     throw new Error("WEAK_PASSWORD");
   }
 
-  const { consumePasswordResetToken } = await import("../utils/password-reset.store.js");
-  const userId = consumePasswordResetToken(token);
+  const userId = await consumeAuthActionToken(token, "reset_password");
 
   if (!userId) {
     throw new Error("INVALID_RESET_TOKEN");

@@ -12,6 +12,7 @@ import { TranscriptSegment } from "../entities/transcript-segment.entity";
 import { SegmentTranslation } from "../entities/segment-translation.entity";
 import { SessionMetric } from "../entities/session-metric.entity";
 import { ExportJob } from "../entities/export-job.entity";
+import { AuthActionToken } from "../entities/auth-action-token.entity";
 
 export const AppDataSource = new DataSource({
   type: "postgres",
@@ -33,6 +34,7 @@ export const AppDataSource = new DataSource({
     SegmentTranslation,
     SessionMetric,
     ExportJob,
+    AuthActionToken,
   ],
 
   migrations: ["src/migrations/*{.ts,.js}"],

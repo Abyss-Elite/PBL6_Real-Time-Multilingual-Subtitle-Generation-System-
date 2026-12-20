@@ -125,6 +125,7 @@ async function seed() {
           12,
         ),
         refreshTokenHash: null,
+        emailVerifiedAt: new Date(),
       });
 
       user =
