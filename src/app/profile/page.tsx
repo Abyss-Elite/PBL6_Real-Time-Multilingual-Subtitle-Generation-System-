@@ -140,7 +140,7 @@ router.push("/dashboard");
               <button
                 type="button"
                 onClick={() => router.push("/settings")}
-                className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
               >
                 {t("cancel")}
               </button>

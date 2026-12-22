@@ -5,10 +5,13 @@ import { DashboardLayout } from "@/widgets/dashboard/DashboardLayout";
 import {
   getTranscriptDetail,
   getTranscriptHistory,
+  deleteTranscriptHistory,
+  updateTranscriptHistory,
   type HistoryItem,
 } from "@/features/transcript/api/transcript-history.api";
 import { translate } from "@/shared/i18n";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
+import { FileText, Mic, Search } from "lucide-react";
 
 interface Translation {
   id: string;
@@ -117,6 +120,20 @@ function getLanguageFlag(code: string) {
   return flags[code.toLowerCase()] || "🌐";
 }
 
+function getStatusLabel(status: string, t: (key: Parameters<typeof translate>[1]) => string) {
+  const statusKeys = {
+    created: "sessionStatusCreated",
+    active: "sessionStatusActive",
+    paused: "sessionStatusPaused",
+    stopping: "sessionStatusStopping",
+    completed: "sessionStatusCompleted",
+    failed: "sessionStatusFailed",
+  } as const;
+  return Object.prototype.hasOwnProperty.call(statusKeys, status)
+    ? t(statusKeys[status as keyof typeof statusKeys])
+    : status;
+}
+
 export default function TranscriptHistoryPage() {
   const { preferences } = useAppSettings();
   const t = (key: Parameters<typeof translate>[1]) =>
@@ -136,6 +153,42 @@ export default function TranscriptHistoryPage() {
   const [detailLoading, setDetailLoading] =
     useState(false);
   const [error, setError] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function saveTitle(id: string) {
+    const title = editTitle.trim();
+    if (!title) { setError("Session title cannot be empty."); return; }
+    setBusyId(id);
+    try {
+      await updateTranscriptHistory(id, title);
+      setItems((current) => current.map((item) => item.id === id ? { ...item, title } : item));
+      setSelectedDetail((current) => current?.id === id ? { ...current, title } : current);
+      setEditingId(null);
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update session title.");
+    } finally { setBusyId(null); }
+  }
+
+  async function removeSession(id: string) {
+    setBusyId(id);
+    try {
+      await deleteTranscriptHistory(id);
+      const remaining = items.filter((item) => item.id !== id);
+      setItems(remaining);
+      if (selectedId === id) {
+        setSelectedId(remaining[0]?.id ?? null);
+        setSelectedDetail(null);
+      }
+      setError("");
+      setDeleteId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete session.");
+    } finally { setBusyId(null); }
+  }
 
   // Load danh sách lịch sử
   useEffect(() => {
@@ -310,9 +363,7 @@ export default function TranscriptHistoryPage() {
             {/* Search and filter */}
             <div className="mb-5 flex flex-col gap-3 sm:flex-row">
               <div className="relative flex-1">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
-                  🔍
-                </span>
+                <Search aria-hidden="true" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
 
                 <input
                   type="text"
@@ -351,11 +402,12 @@ export default function TranscriptHistoryPage() {
             </div>
 
             {/* Table header */}
-            <div className="hidden grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 md:grid">
+            <div className="hidden grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 md:grid">
               <span>{t("session")}</span>
               <span>{t("languages")}</span>
               <span>{t("date")}</span>
               <span>{t("status")}</span>
+              <span>{t("actions")}</span>
             </div>
 
             {/* Loading */}
@@ -379,9 +431,7 @@ export default function TranscriptHistoryPage() {
               !error &&
               filteredItems.length === 0 && (
                 <div className="flex min-h-64 flex-col items-center justify-center text-center">
-                  <span className="text-3xl">
-                    📄
-                  </span>
+                  <FileText aria-hidden="true" size={30} className="text-slate-400" />
 
                   <p className="mt-3 font-medium text-slate-600">
                     {t("noHistory")}
@@ -400,35 +450,30 @@ export default function TranscriptHistoryPage() {
                   item.id === selectedId;
 
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedId(item.id)
-                    }
-                    className={`grid w-full grid-cols-1 gap-3 px-3 py-4 text-left transition md:grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px] md:items-center md:gap-4 ${
+                    className={`group grid grid-cols-1 gap-3 px-3 py-4 transition md:grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] md:items-center md:gap-4 ${
                       isSelected
                         ? "rounded-xl bg-[#F7F9FF]"
-                        : "hover:bg-slate-50"
+                        : "hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                     }`}
                   >
                     {/* Session */}
                     <div>
-                      <p className="truncate text-sm font-semibold text-slate-700">
+                      <button type="button" onClick={() => setSelectedId(item.id)} className="block w-full truncate text-left text-sm font-semibold text-slate-700 dark:group-hover:text-slate-100">
                         {item.title || t("untitledSession")}
-                      </p>
+                      </button>
 
-                      <p className="mt-1 text-xs text-slate-400">
-                        {item.segmentCount} segments
+                      <p className="mt-1 text-xs text-slate-400 dark:group-hover:text-slate-300">
+                        {item.segmentCount} {t("segments")}
                         {" · "}
                         {formatDuration(
                           item.durationSeconds,
                         )}
                       </p>
                     </div>
-
                     {/* Languages */}
-                    <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                    <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:group-hover:text-slate-100">
                       {item.sourceLanguage && (
                         <>
                           <span>
@@ -467,7 +512,7 @@ export default function TranscriptHistoryPage() {
                     </div>
 
                     {/* Date */}
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-slate-500 dark:group-hover:text-slate-100">
                       <p>
                         {formatDate(
                           item.startedAt ||
@@ -498,10 +543,14 @@ export default function TranscriptHistoryPage() {
                               : "bg-amber-50 text-amber-600"
                         }`}
                       >
-                        {item.status}
+                        {getStatusLabel(item.status, t)}
                       </span>
                     </div>
-                  </button>
+                    <div className="flex gap-2 md:flex-col xl:flex-row">
+                      <button type="button" disabled={busyId === item.id} onClick={() => { setEditingId(item.id); setEditTitle(item.title || ""); }} className="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100">{t("edit")}</button>
+                      <button type="button" disabled={busyId === item.id} onClick={() => setDeleteId(item.id)} className="rounded-lg border border-red-100 px-2 py-1 text-xs text-red-600 transition-colors hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/60 dark:hover:text-red-200">{t("delete")}</button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -566,9 +615,7 @@ export default function TranscriptHistoryPage() {
             {!detailLoading &&
               !selectedDetail && (
                 <div className="flex min-h-80 flex-col items-center justify-center text-center">
-                  <span className="text-3xl">
-                    🎙️
-                  </span>
+                  <Mic aria-hidden="true" size={30} className="text-slate-400" />
 
                   <p className="mt-3 text-sm text-slate-400">
                     {t("selectSession")}
@@ -649,6 +696,32 @@ export default function TranscriptHistoryPage() {
           </div>
         </div>
       </div>
+      {editingId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingId(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-session-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+            <h2 id="edit-session-title" className="text-lg font-semibold text-slate-900">{t("editSession")}</h2>
+            <label htmlFor="session-title" className="mt-5 block text-sm font-medium text-slate-700">{t("sessionTitle")}</label>
+            <input id="session-title" autoFocus value={editTitle} maxLength={255} onChange={(event) => setEditTitle(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void saveTitle(editingId); }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-800 outline-none focus:border-violet-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100" />
+            {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">{t("cancel")}</button>
+              <button type="button" disabled={!editTitle.trim() || busyId === editingId} onClick={() => void saveTitle(editingId)} className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busyId === editingId ? t("saving") : t("save")}</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {deleteId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-session-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+            <h2 id="delete-session-title" className="text-lg font-semibold text-slate-900">{t("deleteSession")}</h2>
+            <p className="mt-2 text-sm text-slate-500">{t("deleteSessionDescription")}</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => setDeleteId(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">{t("cancel")}</button>
+              <button type="button" disabled={busyId === deleteId} onClick={() => void removeSession(deleteId)} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busyId === deleteId ? t("deleting") : t("delete")}</button>
+            </div>
+          </section>
+        </div>
+      )}
     </DashboardLayout>
   );
 }

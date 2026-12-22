@@ -34,3 +34,10 @@ export async function getTranscriptDetail<T = unknown>(id: string): Promise<T> {
 export function deleteTranscriptHistory(id: string): Promise<{ success: boolean; message: string }> {
   return apiClient(`/transcript-history/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
+
+export function updateTranscriptHistory(id: string, title: string): Promise<HistoryItem> {
+  return apiClient<{ success: boolean; data: HistoryItem }>(`/transcript-history/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  }).then((result) => result.data);
+}

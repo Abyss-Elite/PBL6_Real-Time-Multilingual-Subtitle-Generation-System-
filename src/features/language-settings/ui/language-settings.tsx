@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getLanguages } from "@/entities/language/api/language.api";
 import type { Language } from "@/entities/language/model/language.types";
+import { translate } from "@/shared/i18n";
+import type { DisplayLanguage } from "@/shared/settings/SettingsProvider";
 
 interface LanguageSettingsProps {
   sourceLanguage: string;
@@ -11,6 +13,7 @@ interface LanguageSettingsProps {
   onSourceChange: (code: string) => void;
   onTargetLanguagesChange: (codes: string[]) => void;
   disabled?: boolean;
+  displayLanguage?: DisplayLanguage;
 }
 
 export default function LanguageSettings({
@@ -19,7 +22,9 @@ export default function LanguageSettings({
   onSourceChange,
   onTargetLanguagesChange,
   disabled = false,
+  displayLanguage = "en",
 }: LanguageSettingsProps) {
+  const t = (key: Parameters<typeof translate>[1]) => translate(displayLanguage, key);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -141,7 +146,7 @@ export default function LanguageSettings({
         </svg>
 
         <h2 className="text-lg font-bold text-slate-900">
-          Language Settings
+          {t("languageSettings")}
         </h2>
       </div>
 
@@ -151,7 +156,7 @@ export default function LanguageSettings({
             htmlFor="source-language"
             className="mb-2 block text-sm font-medium text-slate-900"
           >
-            Source Language
+            {t("sourceLanguage")}
           </label>
 
           <div className="relative">
@@ -180,7 +185,7 @@ export default function LanguageSettings({
               disabled={disabled}
               className="h-12 w-full appearance-none rounded-xl border border-slate-300 bg-white pl-11 pr-10 text-sm text-slate-900 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60"
             >
-              <option value="">Select source language</option>
+              <option value="">{t("selectSourceLanguage")}</option>
 
               {languages.map((language) => (
                 <option key={language.code} value={language.code}>
@@ -209,9 +214,9 @@ export default function LanguageSettings({
             id="target-languages-label"
             className="mb-2 block text-sm font-medium text-slate-900"
           >
-            Target Languages{" "}
+            {t("targetLanguages")}{" "}
             <span className="font-normal text-slate-500">
-              (multi-select)
+              ({t("multiSelect")})
             </span>
           </label>
 
@@ -251,8 +256,8 @@ export default function LanguageSettings({
                 className="min-w-0 flex-1 py-1 text-left text-sm text-slate-400 outline-none disabled:cursor-not-allowed"
               >
                 {targetLanguages.length === 0
-                  ? "Select target languages"
-                  : "Select"}
+                  ? t("selectTargetLanguage")
+                  : t("select")}
               </button>
             </div>
 
@@ -312,7 +317,7 @@ export default function LanguageSettings({
                       className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${
                         selected
                           ? "bg-violet-50 text-violet-700"
-                          : "text-slate-700 hover:bg-slate-50"
+                          : "text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
                       } ${
                         isDisabled
                           ? "cursor-not-allowed opacity-40"
@@ -331,7 +336,7 @@ export default function LanguageSettings({
                 })}
 
               <p className="border-t border-slate-100 px-3 pt-2 text-xs text-slate-500">
-                {targetLanguages.length}/2 languages selected
+                {targetLanguages.length}/2 {t("languagesSelected")}
               </p>
             </div>
           )}
