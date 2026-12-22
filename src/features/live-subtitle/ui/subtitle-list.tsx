@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { BookPlus } from "lucide-react";
 import type {
   TranscriptSegment,
 } from "@/entities/subtitle-session/model/subtitle-session.types";
@@ -11,6 +12,7 @@ interface SubtitleListProps {
   autoScroll?: boolean;
   title?: string;
   emptyText?: string;
+  onAnalyze?: (segment: TranscriptSegment, term: string) => void;
 }
 
 export default function SubtitleList({
@@ -21,6 +23,7 @@ export default function SubtitleList({
   autoScroll = true,
   title = "Realtime Subtitles",
   emptyText = "Subtitles will appear here when available.",
+  onAnalyze,
 }: SubtitleListProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const orderedSegments = [...segments].sort(
@@ -70,6 +73,8 @@ export default function SubtitleList({
               </div>}
 
               {showSource && <p style={{ fontSize: `${fontSize}px` }} className="text-slate-900">{segment.text}</p>}
+
+              {onAnalyze && <button type="button" onClick={() => { const selected = window.getSelection()?.toString().trim(); onAnalyze(segment, selected || segment.text); }} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-indigo-100 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"><BookPlus size={13}/> Add to vocabulary notebook</button>}
 
               {showTranslated && segment.translations.map((translation) => (
                 <div

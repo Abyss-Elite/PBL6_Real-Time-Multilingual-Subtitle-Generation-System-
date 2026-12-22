@@ -19,9 +19,19 @@ const menuItems = [
     icon: "◉",
   },
   {
+    label: "translation",
+    href: "/audio-translation",
+    icon: "♫",
+  },
+  {
     label: "transcriptHistory",
     href: "/transcript-history",
     icon: "◷",
+  },
+  {
+    label: "vocabularyNotebook",
+    href: "/vocabulary",
+    icon: "▤",
   },
   {
     label: "settings",
