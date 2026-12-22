@@ -13,6 +13,13 @@ import { SegmentTranslation } from "../entities/segment-translation.entity";
 import { SessionMetric } from "../entities/session-metric.entity";
 import { ExportJob } from "../entities/export-job.entity";
 import { AuthActionToken } from "../entities/auth-action-token.entity";
+import { AudioJob } from "../entities/audio-job.entity";
+import { MediaFile } from "../entities/media-file.entity";
+import { VideoJob } from "../entities/video-job.entity";
+import { TranslationRoom } from "../entities/translation-room.entity";
+import { RoomParticipant } from "../entities/room-participant.entity";
+import { RoomRecording } from "../entities/room-recording.entity";
+import { VocabularyEntry } from "../entities/vocabulary-entry.entity";
 
 export const AppDataSource = new DataSource({
   type: "postgres",
@@ -35,6 +42,13 @@ export const AppDataSource = new DataSource({
     SessionMetric,
     ExportJob,
     AuthActionToken,
+    AudioJob,
+    MediaFile,
+    VideoJob,
+    TranslationRoom,
+    RoomParticipant,
+    RoomRecording,
+    VocabularyEntry,
   ],
 
   migrations: ["src/migrations/*{.ts,.js}"],

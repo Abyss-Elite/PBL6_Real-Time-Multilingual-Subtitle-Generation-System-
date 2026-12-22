@@ -50,21 +50,6 @@ async function seed() {
         name: "Japanese",
         nativeName: "日本語",
       },
-      {
-        code: "ko",
-        name: "Korean",
-        nativeName: "한국어",
-      },
-      {
-        code: "zh",
-        name: "Chinese",
-        nativeName: "中文",
-      },
-      {
-        code: "fr",
-        name: "French",
-        nativeName: "Français",
-      },
     ];
 
     for (const languageData of languagesData) {
@@ -86,8 +71,18 @@ async function seed() {
         console.log(
           `Created language: ${languageData.code}`,
         );
+      } else {
+        await languageRepository.update(languageData.code, {
+          ...languageData,
+          isActive: true,
+        });
       }
     }
+
+    await AppDataSource.query(
+      `UPDATE languages SET "isActive" = (code = ANY($1::text[]))`,
+      [languagesData.map((language) => language.code)],
+    );
 
     const languages =
       await languageRepository.find();
