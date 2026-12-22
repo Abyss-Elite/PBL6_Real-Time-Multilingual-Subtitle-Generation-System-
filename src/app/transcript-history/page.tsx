@@ -11,7 +11,8 @@ import {
 } from "@/features/transcript/api/transcript-history.api";
 import { translate } from "@/shared/i18n";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
-import { FileText, Mic, Search } from "lucide-react";
+import { BookPlus, FileText, Mic, Search } from "lucide-react";
+import { VocabularyAnalyzeDialog } from "@/features/vocabulary/ui/VocabularyAnalyzeDialog";
 
 interface Translation {
   id: string;
@@ -157,6 +158,7 @@ export default function TranscriptHistoryPage() {
   const [editTitle, setEditTitle] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [vocabularyTarget, setVocabularyTarget] = useState<{ term: string; context: string; segmentId: string } | null>(null);
 
   async function saveTitle(id: string) {
     const title = editTitle.trim();
@@ -640,9 +642,7 @@ export default function TranscriptHistoryPage() {
                             )}
                           </span>
 
-                          <span className="text-xs text-slate-400">
-                            #{segment.sequenceNumber}
-                          </span>
+                          <div className="flex items-center gap-2"><span className="text-xs text-slate-400">#{segment.sequenceNumber}</span><button type="button" onClick={() => { const selected = window.getSelection()?.toString().trim(); setVocabularyTarget({ term: selected || segment.text, context: segment.text, segmentId: segment.id }); }} className="flex items-center gap-1 rounded-lg border border-indigo-100 bg-white px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"><BookPlus size={13}/> Thêm từ</button></div>
                         </div>
 
                         {/* Original text */}
@@ -722,6 +722,7 @@ export default function TranscriptHistoryPage() {
           </section>
         </div>
       )}
+      {vocabularyTarget && selectedDetail && languages.length > 1 && <VocabularyAnalyzeDialog initialTerm={vocabularyTarget.term} context={vocabularyTarget.context} languages={languages} initialSource={selectedDetail.sourceLanguage?.code || languages[0].code} initialTarget={selectedDetail.targetLanguages.find((item) => item.code !== (selectedDetail.sourceLanguage?.code || languages[0].code))?.code || languages.find((item) => item.code !== (selectedDetail.sourceLanguage?.code || languages[0].code))?.code || ""} sessionId={selectedDetail.id} segmentId={vocabularyTarget.segmentId} onClose={() => setVocabularyTarget(null)}/>}
     </DashboardLayout>
   );
 }
