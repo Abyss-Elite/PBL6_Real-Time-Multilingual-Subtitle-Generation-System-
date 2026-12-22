@@ -58,7 +58,7 @@ export function RecentSessions({
           sessions.map((session) => (
             <div
               key={session.id}
-              className="flex items-center justify-between rounded-xl border border-slate-100 p-4 transition hover:bg-slate-50"
+              className="flex items-center justify-between rounded-xl border border-slate-100 p-4 transition hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               <div className="flex items-center gap-4">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF4FF]">

@@ -6,6 +6,9 @@ import LiveControls from "@/features/live-subtitle/ui/live-controls";
 import SubtitleList from "@/features/live-subtitle/ui/subtitle-list";
 import { useSubtitleEvents } from "@/features/live-subtitle/model/use-subtitle-events";
 import { PcmAudioCapture } from "@/shared/audio/pcm-audio-capture";
+import { getLanguages } from "@/entities/language/api/language.api";
+import { useAppSettings } from "@/shared/settings/SettingsProvider";
+import { translate } from "@/shared/i18n";
 import {
   createAiAudioClient,
   DEFAULT_BE1_AUDIO_CHUNK_URL,
@@ -30,14 +33,35 @@ type LiveStatus =
 const COMPLETION_TIMEOUT_MS = 30_000;
 
 export default function LiveSubtitlePage() {
-  const [sourceLanguage, setSourceLanguage] = useState("vi");
+  const { preferences } = useAppSettings();
+  const t = (key: Parameters<typeof translate>[1]) => translate(preferences.displayLanguage, key);
+  const [sourceLanguage, setSourceLanguage] = useState("");
   const [targetLanguages, setTargetLanguages] = useState<string[]>([]);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [status, setStatus] = useState<LiveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const captureRef = useRef<PcmAudioCapture | null>(null);
   const aiClientRef = useRef<AiAudioClient | null>(null);
   const completionTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getLanguages()
+      .then((availableLanguages) => {
+        if (!active) return;
+        const findCode = (value: string) => availableLanguages.find((language) => language.code === value || language.name.toLowerCase() === value.toLowerCase())?.code;
+        const source = findCode(preferences.sourceLanguage) || "vi";
+        const target = findCode(preferences.targetLanguage) || "en";
+        setSourceLanguage(source);
+        setTargetLanguages(target === source ? [] : [target]);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : "Failed to load language settings.");
+      })
+      .finally(() => { if (active) setSettingsLoading(false); });
+    return () => { active = false; };
+  }, [preferences.sourceLanguage, preferences.targetLanguage]);
 
   const mockMode =
     process.env.NODE_ENV !== "production" &&
@@ -71,15 +95,15 @@ export default function LiveSubtitlePage() {
 
   const handleStart = async () => {
     if (!sourceLanguage) {
-      setError("Please select a source language.");
+      setError(t("selectSourceLanguage"));
       return;
     }
     if (targetLanguages.length === 0) {
-      setError("Please select at least one target language.");
+      setError(t("selectTargetLanguage"));
       return;
     }
     if (targetLanguages.length > 2) {
-      setError("You can select a maximum of 2 target languages.");
+      setError(t("maxTargetLanguages"));
       return;
     }
     if (
@@ -87,7 +111,7 @@ export default function LiveSubtitlePage() {
       targetLanguages.includes(sourceLanguage)
     ) {
       setError(
-        "Target languages must be unique and cannot match the source language.",
+        t("invalidTargetLanguages"),
       );
       return;
     }
@@ -153,7 +177,7 @@ export default function LiveSubtitlePage() {
         setStatus("active");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to start session");
+      setError(err instanceof Error ? err.message : t("failedToStartSession"));
       setStatus("idle");
       await captureRef.current?.stop();
       captureRef.current = null;
@@ -211,7 +235,7 @@ export default function LiveSubtitlePage() {
         setError(`Session stopped, but BE1 audio delivery failed: ${finalizeError.message}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to stop session");
+      setError(err instanceof Error ? err.message : t("failedToStopSession"));
       setStatus("active");
     }
   };
@@ -228,29 +252,34 @@ export default function LiveSubtitlePage() {
   }, [closeSse]);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto w-full max-w-5xl space-y-4 sm:space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
-          Live Subtitles
+          {t("liveSubtitles")}
         </h1>
         <p className="mt-1 text-slate-500">
-          Real-time multilingual subtitle generation
+          {t("liveSubtitleDescription")}
         </p>
       </div>
 
-      <LanguageSettings
+      {settingsLoading ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">{t("loadingLanguages")}</div>
+      ) : <LanguageSettings
         sourceLanguage={sourceLanguage}
         targetLanguages={targetLanguages}
+        displayLanguage={preferences.displayLanguage}
         onSourceChange={setSourceLanguage}
         onTargetLanguagesChange={setTargetLanguages}
         disabled={status !== "idle"}
-      />
+      />}
 
       <LiveControls
         status={status}
         onStart={handleStart}
         onStop={handleStop}
         connectionState={connectionState}
+        startDisabled={settingsLoading}
+        labels={{ title: t("liveControls"), start: t("start"), stop: t("stop"), starting: t("starting"), sse: "SSE" }}
       />
 
       {mockMode && (
@@ -266,12 +295,12 @@ export default function LiveSubtitlePage() {
       )}
 
       {(error || sseError) && (
-        <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-600">
+        <div role="alert" className="break-words rounded-lg bg-red-50 p-4 text-red-600">
           {error || sseError}
         </div>
       )}
 
-      <SubtitleList segments={segments} />
+      <SubtitleList segments={segments} showSource={preferences.showSource} showTranslated={preferences.showTranslated} fontSize={preferences.fontSize} autoScroll={preferences.autoScroll} title={t("realtimeSubtitles")} emptyText={t("subtitlesEmpty")} />
     </div>
   );
 }

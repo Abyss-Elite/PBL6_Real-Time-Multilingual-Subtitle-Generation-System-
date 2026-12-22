@@ -1,17 +1,35 @@
+import { useEffect, useRef } from "react";
 import type {
   TranscriptSegment,
 } from "@/entities/subtitle-session/model/subtitle-session.types";
 
 interface SubtitleListProps {
   segments: TranscriptSegment[];
+  showSource?: boolean;
+  showTranslated?: boolean;
+  fontSize?: string;
+  autoScroll?: boolean;
+  title?: string;
+  emptyText?: string;
 }
 
 export default function SubtitleList({
   segments,
+  showSource = true,
+  showTranslated = true,
+  fontSize = "24",
+  autoScroll = true,
+  title = "Realtime Subtitles",
+  emptyText = "Subtitles will appear here when available.",
 }: SubtitleListProps) {
+  const listRef = useRef<HTMLDivElement>(null);
   const orderedSegments = [...segments].sort(
     (a, b) => a.sequenceNumber - b.sequenceNumber,
   );
+
+  useEffect(() => {
+    if (autoScroll) listRef.current?.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [autoScroll, orderedSegments.length]);
 
   function formatTimestamp(milliseconds: number | null) {
     if (milliseconds === null) return null;
@@ -22,23 +40,23 @@ export default function SubtitleList({
   }
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
       <h2 className="mb-5 text-lg font-semibold">
-        Realtime Subtitles
+        {title}
       </h2>
 
       {orderedSegments.length === 0 ? (
         <div className="rounded-lg bg-slate-50 py-12 text-center text-slate-500">
-          Subtitles will appear here when available.
+          {emptyText}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div ref={listRef} className="max-h-[560px] space-y-4 overflow-y-auto">
           {orderedSegments.map((segment) => (
             <div
               key={segment.id}
-              className="rounded-lg border border-slate-200 p-4"
+              className="min-w-0 break-words rounded-lg border border-slate-200 p-3 sm:p-4"
             >
-              <div className="mb-2 text-xs font-medium text-violet-600">
+              {showSource && <div className="mb-2 text-xs font-medium text-violet-600">
                 Original · #{segment.sequenceNumber}
                 {(segment.startMs !== null || segment.endMs !== null) && (
                   <span className="ml-2 font-normal text-slate-500">
@@ -49,11 +67,11 @@ export default function SubtitleList({
                     {formatTimestamp(segment.endMs)}
                   </span>
                 )}
-              </div>
+              </div>}
 
-              <p className="text-slate-900">{segment.text}</p>
+              {showSource && <p style={{ fontSize: `${fontSize}px` }} className="text-slate-900">{segment.text}</p>}
 
-              {segment.translations.map((translation) => (
+              {showTranslated && segment.translations.map((translation) => (
                 <div
                   key={translation.languageCode}
                   className="mt-3 border-t border-slate-100 pt-3"
@@ -61,7 +79,7 @@ export default function SubtitleList({
                   <div className="mb-1 text-xs font-medium uppercase text-slate-500">
                     {translation.languageCode}
                   </div>
-                  <p className="text-slate-700">
+                  <p style={{ fontSize: `${fontSize}px` }} className="text-slate-700">
                     {translation.text}
                   </p>
                 </div>

@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { Headphones, WavesHorizontal } from "lucide-react";
 
 interface AuthLayoutProps {
   children: ReactNode;
@@ -20,7 +21,7 @@ export function AuthLayout({
           <div>
             <div className="flex items-center gap-2">
               <div className="text-[#5B7CFA] text-xl font-bold">
-                〰
+                <WavesHorizontal aria-hidden="true" size={22} />
               </div>
 
               <h1 className="text-lg font-bold text-[#5B7CFA]">
@@ -35,7 +36,7 @@ export function AuthLayout({
 
           <div className="flex-1 flex items-center justify-center">
             <div className="w-64 h-64 rounded-full bg-[#EDE7FF] flex items-center justify-center">
-              <span className="text-6xl">🎧</span>
+              <Headphones aria-hidden="true" size={56} strokeWidth={1.5} />
             </div>
           </div>
 

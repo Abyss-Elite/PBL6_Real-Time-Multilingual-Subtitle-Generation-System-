@@ -36,7 +36,7 @@ export default function AppearanceSettings({
             className={`rounded-lg px-3 py-2.5 text-sm font-medium transition disabled:opacity-50 ${
               theme === item.value
                 ? "bg-violet-600 text-white shadow-sm"
-                : "text-slate-600 hover:bg-violet-100"
+                : "text-slate-600 hover:bg-violet-100 hover:text-violet-900 dark:text-slate-300 dark:hover:bg-violet-950 dark:hover:text-violet-200"
             }`}
           >
             {item.label}

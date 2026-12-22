@@ -85,10 +85,10 @@ export function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${
+                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200 ${
                   isActive
                     ? "border border-slate-100 bg-white text-[#5B7CFA] shadow-sm"
-                    : "text-slate-500 hover:bg-white/70 hover:text-[#5B7CFA]"
+                    : " text-[#5B7CFA] hover:bg-[#D5E1FF]"
                 }`}
               >
                 <span

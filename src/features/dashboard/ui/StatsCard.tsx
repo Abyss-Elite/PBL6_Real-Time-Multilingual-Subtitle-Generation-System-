@@ -1,15 +1,17 @@
+import type { LucideIcon } from "lucide-react";
+
 interface StatsCardProps {
   title: string;
   value: string | number;
   description: string;
-  icon: string;
+  icon: LucideIcon;
 }
 
 export function StatsCard({
   title,
   value,
   description,
-  icon,
+  icon: Icon,
 }: StatsCardProps) {
   return (
     <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
@@ -25,7 +27,7 @@ export function StatsCard({
         </div>
 
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3F0FF] text-xl">
-          {icon}
+          <Icon aria-hidden="true" size={20} strokeWidth={1.8} />
         </div>
       </div>
 

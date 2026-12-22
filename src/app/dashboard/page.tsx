@@ -9,6 +9,7 @@ import { RecentSessions } from "@/features/dashboard/ui/RecentSessions";
 import { getTranscriptHistory, type HistoryItem } from "@/features/transcript/api/transcript-history.api";
 import { translate } from "@/shared/i18n";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
+import { Captions, Globe, Headphones } from "lucide-react";
 
 function formatDuration(seconds: number | null, language: string) {
   if (seconds === null) return "—";
@@ -85,9 +86,9 @@ export default function DashboardPage() {
         <WelcomeCard name={user?.displayName || "User"} />
 
         <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy={loading}>
-          <StatsCard title={t("totalSessions")} value={loading ? "…" : sessions.length} description={t("subtitleSessionsCreated")} icon="🎙️" />
-          <StatsCard title={t("languagesUsed")} value={loading ? "…" : languageCount} description={t("languagesInSessions")} icon="🌐" />
-          <StatsCard title={t("listeningTime")} value={loading ? "…" : formatDuration(totalSeconds, preferences.displayLanguage)} description={t("totalTimeSpent")} icon="⏱️" />
+          <StatsCard title={t("totalSessions")} value={loading ? "…" : sessions.length} description={t("subtitleSessionsCreated")} icon={Captions} />
+          <StatsCard title={t("languagesUsed")} value={loading ? "…" : languageCount} description={t("languagesInSessions")} icon={Globe} />
+          <StatsCard title={t("listeningTime")} value={loading ? "…" : formatDuration(totalSeconds, preferences.displayLanguage)} description={t("totalTimeSpent")} icon={Headphones} />
         </div>
 
         {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
