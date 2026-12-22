@@ -9,6 +9,9 @@ import {
   InternalSubtitleError,
   InternalSubtitlesService,
 } from "./internal-subtitles.service";
+import { AppDataSource } from "../../config/data-source";
+import { AudioJob, MediaJobStatus } from "../../entities/audio-job.entity";
+import { VideoJob } from "../../entities/video-job.entity";
 
 export class InternalSubtitlesController {
   constructor(private readonly service: InternalSubtitlesService) {}
@@ -36,6 +39,15 @@ export class InternalSubtitlesController {
       const { id } = sessionIdSchema.parse({ id: req.params.id });
       completeSessionSchema.parse(req.body);
       const result = await this.service.completeSession(id);
+
+      await AppDataSource.getRepository(AudioJob).update(
+        { subtitleSessionId: id, status: MediaJobStatus.PROCESSING },
+        { status: MediaJobStatus.COMPLETED, progressPercent: 100, completedAt: new Date(), errorCode: null, errorMessage: null },
+      );
+      await AppDataSource.getRepository(VideoJob).update(
+        { subtitleSessionId: id, status: MediaJobStatus.PROCESSING },
+        { status: MediaJobStatus.COMPLETED, progressPercent: 100, completedAt: new Date(), errorCode: null, errorMessage: null },
+      );
 
       return res.status(200).json({
         data: {

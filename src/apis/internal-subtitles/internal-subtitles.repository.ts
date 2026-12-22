@@ -134,6 +134,7 @@ export class InternalSubtitlesRepository {
             startMs: dto.startMs,
             endMs: dto.endMs,
             confidence: dto.confidence,
+            speakerLabel: dto.speakerLabel ?? null,
           }),
         );
 

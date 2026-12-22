@@ -14,6 +14,7 @@ export const segmentCallbackSchema = z
     startMs: z.number().int().min(0),
     endMs: z.number().int().min(0),
     confidence: z.number().min(0).max(1).nullable(),
+    speakerLabel: z.string().trim().min(1).max(100).nullable().optional(),
     translations: z
       .array(
         z
@@ -24,7 +25,7 @@ export const segmentCallbackSchema = z
           .strict(),
       )
       .min(1)
-      .max(2),
+      .max(20),
   })
   .strict()
   .superRefine((data, ctx) => {
