@@ -4,6 +4,7 @@ import {
   getHistory,
   getHistoryDetail,
   removeHistory,
+  updateHistory,
 } from "../controller/transcript-history.controller";
 
 import { authenticate } from "../middleware/auth.middleware";
@@ -23,5 +24,7 @@ router.delete(
   authenticate,
   removeHistory,
 );
+
+router.patch("/:id", authenticate, updateHistory);
 
 export default router;

@@ -215,3 +215,14 @@ export async function deleteTranscriptHistory(
 
   await sessionRepository.remove(session);
 }
+
+export async function updateTranscriptHistory(
+  userId: string,
+  sessionId: string,
+  title: string,
+) {
+  const session = await sessionRepository.findOne({ where: { id: sessionId, userId } });
+  if (!session) throw new Error("SESSION_NOT_FOUND");
+  session.title = title;
+  return sessionRepository.save(session);
+}

@@ -5,6 +5,7 @@ import {
   deleteTranscriptHistory,
   getTranscriptHistory,
   getTranscriptHistoryDetail,
+  updateTranscriptHistory,
 } from "../service/transcript-history.service";
 
 function getSessionId(req: AuthenticatedRequest): string {
@@ -94,6 +95,23 @@ export async function removeHistory(
       message:
         "Transcript session deleted successfully",
     });
+  } catch (error) {
+    handleError(error, res);
+  }
+}
+
+export async function updateHistory(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    const title = req.body?.title;
+    if (typeof title !== "string" || !title.trim() || title.trim().length > 255) {
+      res.status(400).json({ success: false, message: "Title must be between 1 and 255 characters" });
+      return;
+    }
+    const data = await updateTranscriptHistory(req.user!.id, getSessionId(req), title.trim());
+    res.status(200).json({ success: true, data });
   } catch (error) {
     handleError(error, res);
   }
