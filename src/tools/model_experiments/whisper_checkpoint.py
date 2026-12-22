@@ -8,7 +8,7 @@ import torch
 from transformers import WhisperProcessor, WhisperForConditionalGeneration
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 MODEL_PATH = PROJECT_ROOT / "models" / "checkpoint-5352"
 AUDIO_PATH = PROJECT_ROOT / "data" / "19-198-0000.flac"

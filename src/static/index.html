@@ -1,0 +1,8 @@
+﻿<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phụ đề trực tiếp</title>
+<style>body{font:16px system-ui;max-width:900px;margin:2rem auto;padding:0 1rem;color:#17202a}button,select,input{font:inherit;padding:.55rem;margin:.25rem}button{cursor:pointer}.row{margin:1rem 0}#status{color:#475569}.caption{border-bottom:1px solid #ddd;padding:.8rem 0}.src{font-weight:600}.dst{color:#075985}.error{color:#b91c1c}</style>
+<h1>Phụ đề dịch trực tiếp</h1><p>Microphone → BE → AI → BE → phụ đề</p>
+<div class="row"><label>BE URL <input id="base" placeholder="https://be.example.com" size="28" required></label><label>Demo User ID <input id="user" value="local-user"></label></div>
+<div class="row"><label>Nguồn <select id="source"><option value="auto">Tự nhận diện</option><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="ja">日本語</option></select></label><label>Đích <select id="target"><option value="en">English</option><option value="vi">Tiếng Việt</option><option value="ja">日本語</option></select></label><button id="start">Start</button><button id="stop" disabled>Stop</button></div>
+<p id="status">Chưa bắt đầu</p><main id="captions"></main>
+<script src="/static/app.js"></script>

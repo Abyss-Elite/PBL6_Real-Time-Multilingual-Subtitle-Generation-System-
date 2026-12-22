@@ -10,7 +10,7 @@ import soundfile as sf
 # CONFIG
 # =========================
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 LIBRISPEECH_DIR = PROJECT_ROOT / "data" / "librispeech"
 MUSAN_NOISE_DIR = PROJECT_ROOT / "data" / "musan" / "noise"
