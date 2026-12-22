@@ -9,6 +9,9 @@ import { PcmAudioCapture } from "@/shared/audio/pcm-audio-capture";
 import { getLanguages } from "@/entities/language/api/language.api";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
 import { translate } from "@/shared/i18n";
+import { VocabularyAnalyzeDialog } from "@/features/vocabulary/ui/VocabularyAnalyzeDialog";
+import type { Language } from "@/entities/language/model/language.types";
+import type { TranscriptSegment } from "@/entities/subtitle-session/model/subtitle-session.types";
 import {
   createAiAudioClient,
   DEFAULT_BE1_AUDIO_CHUNK_URL,
@@ -37,6 +40,8 @@ export default function LiveSubtitlePage() {
   const t = (key: Parameters<typeof translate>[1]) => translate(preferences.displayLanguage, key);
   const [sourceLanguage, setSourceLanguage] = useState("");
   const [targetLanguages, setTargetLanguages] = useState<string[]>([]);
+  const [languageOptions, setLanguageOptions] = useState<Language[]>([]);
+  const [vocabularyTarget, setVocabularyTarget] = useState<{ segment: TranscriptSegment; term: string; source: string; target: string } | null>(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [status, setStatus] = useState<LiveStatus>("idle");
@@ -50,6 +55,7 @@ export default function LiveSubtitlePage() {
     getLanguages()
       .then((availableLanguages) => {
         if (!active) return;
+        setLanguageOptions(availableLanguages);
         const findCode = (value: string) => availableLanguages.find((language) => language.code === value || language.name.toLowerCase() === value.toLowerCase())?.code;
         const source = findCode(preferences.sourceLanguage) || "vi";
         const target = findCode(preferences.targetLanguage) || "en";
@@ -300,7 +306,8 @@ export default function LiveSubtitlePage() {
         </div>
       )}
 
-      <SubtitleList segments={segments} showSource={preferences.showSource} showTranslated={preferences.showTranslated} fontSize={preferences.fontSize} autoScroll={preferences.autoScroll} title={t("realtimeSubtitles")} emptyText={t("subtitlesEmpty")} />
+      <SubtitleList segments={segments} showSource={preferences.showSource} showTranslated={preferences.showTranslated} fontSize={preferences.fontSize} autoScroll={preferences.autoScroll} title={t("realtimeSubtitles")} emptyText={t("subtitlesEmpty")} addLabel={t("addToNotebook")} originalLabel={t("originalSubtitle")} sourceLanguageCode={sourceLanguage} onAnalyze={(segment, term, fromLanguage, toLanguage) => setVocabularyTarget({ segment, term, source: fromLanguage || sourceLanguage, target: toLanguage || targetLanguages[0] || "" })} />
+      {vocabularyTarget && sessionId && <VocabularyAnalyzeDialog initialTerm={vocabularyTarget.term} context={vocabularyTarget.segment.text} languages={languageOptions} initialSource={vocabularyTarget.source} initialTarget={vocabularyTarget.target} sessionId={sessionId} segmentId={vocabularyTarget.segment.id} onClose={() => setVocabularyTarget(null)}/>}
     </div>
   );
 }

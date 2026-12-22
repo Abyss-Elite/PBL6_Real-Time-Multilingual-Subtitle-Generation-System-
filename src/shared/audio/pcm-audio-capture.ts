@@ -15,6 +15,9 @@ export class PcmAudioCapture {
   private source: MediaStreamAudioSourceNode | null = null;
   private workletNode: AudioWorkletNode | null = null;
   private fallbackNode: ScriptProcessorNode | null = null;
+  private fallbackPending = new Float32Array();
+  private resolveWorkletFlush: (() => void) | null = null;
+  private chunkHandler: PcmChunkHandler | null = null;
 
   async start(onChunk: PcmChunkHandler): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -50,6 +53,16 @@ export class PcmAudioCapture {
     }
     this.source = this.audioContext.createMediaStreamSource(this.stream);
 
+    await this.connectPcmSource(this.source, onChunk);
+  }
+
+  private async connectPcmSource(
+    source: MediaStreamAudioSourceNode,
+    onChunk: PcmChunkHandler,
+  ): Promise<void> {
+    if (!this.audioContext) throw new Error("Audio context is unavailable.");
+    this.chunkHandler = onChunk;
+
     if (this.audioContext.audioWorklet) {
       await this.audioContext.audioWorklet.addModule("/pcm-processor.js");
       this.workletNode = new AudioWorkletNode(
@@ -61,10 +74,11 @@ export class PcmAudioCapture {
           channelCount: 1,
         },
       );
-      this.workletNode.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-        onChunk(event.data);
+      this.workletNode.port.onmessage = (event: MessageEvent<ArrayBuffer | { type: string }>) => {
+        if (event.data instanceof ArrayBuffer) onChunk(event.data);
+        else if (event.data.type === "flush-complete") this.resolveWorkletFlush?.();
       };
-      this.source.connect(this.workletNode);
+      source.connect(this.workletNode);
       return;
     }
 
@@ -74,37 +88,61 @@ export class PcmAudioCapture {
       1,
       1,
     );
-    let pending = new Float32Array();
+    this.fallbackPending = new Float32Array();
 
     this.fallbackNode.onaudioprocess = (event) => {
-      const input = event.inputBuffer.getChannelData(0);
+      const channelCount = event.inputBuffer.numberOfChannels;
+      const mono = new Float32Array(event.inputBuffer.length);
+      for (let channel = 0; channel < channelCount; channel += 1) {
+        const samples = event.inputBuffer.getChannelData(channel);
+        for (let index = 0; index < samples.length; index += 1) {
+          mono[index] += samples[index] / channelCount;
+        }
+      }
       const resampled = resamplePcm(
-        input,
+        mono,
         this.audioContext?.sampleRate ?? PCM_SAMPLE_RATE,
         PCM_SAMPLE_RATE,
       );
       const combined = new Float32Array(
-        pending.length + resampled.length,
+        this.fallbackPending.length + resampled.length,
       );
-      combined.set(pending);
-      combined.set(resampled, pending.length);
+      combined.set(this.fallbackPending);
+      combined.set(resampled, this.fallbackPending.length);
 
       const completeSampleCount =
         Math.floor(combined.length / PCM_CHUNK_SAMPLE_COUNT) *
         PCM_CHUNK_SAMPLE_COUNT;
       const complete = combined.slice(0, completeSampleCount);
-      pending = combined.slice(completeSampleCount);
+      this.fallbackPending = combined.slice(completeSampleCount);
 
       for (const chunk of createPcmChunks(complete)) {
         onChunk(chunk);
       }
     };
 
-    this.source.connect(this.fallbackNode);
+    source.connect(this.fallbackNode);
     this.fallbackNode.connect(this.audioContext.destination);
   }
 
   async stop(): Promise<void> {
+    if (this.workletNode) {
+      await new Promise<void>((resolve) => {
+        const timeout = window.setTimeout(resolve, 1_000);
+        this.resolveWorkletFlush = () => {
+          window.clearTimeout(timeout);
+          this.resolveWorkletFlush = null;
+          resolve();
+        };
+        this.workletNode?.port.postMessage({ type: "flush" });
+      });
+    }
+    if (this.fallbackPending.length > 0) {
+      const finalSamples = new Float32Array(PCM_CHUNK_SAMPLE_COUNT);
+      finalSamples.set(this.fallbackPending.subarray(0, PCM_CHUNK_SAMPLE_COUNT));
+      createPcmChunks(finalSamples).forEach((chunk) => this.chunkHandler?.(chunk));
+      this.fallbackPending = new Float32Array();
+    }
     this.workletNode?.disconnect();
     this.workletNode = null;
     this.fallbackNode?.disconnect();
@@ -119,4 +157,5 @@ export class PcmAudioCapture {
     }
     this.audioContext = null;
   }
+
 }

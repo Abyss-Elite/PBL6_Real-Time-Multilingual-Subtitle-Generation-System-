@@ -56,7 +56,9 @@ export function DashboardLayout({
             {([
               ["dashboard", "/dashboard"],
               ["liveSubtitles", "/live-subtitles"],
+              ["translation", "/audio-translation"],
               ["transcriptHistory", "/transcript-history"],
+              ["vocabularyNotebook", "/vocabulary"],
               ["settings", "/settings"],
             ] as const).map(([label, href]) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
