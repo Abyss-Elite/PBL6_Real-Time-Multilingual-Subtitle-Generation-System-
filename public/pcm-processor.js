@@ -3,6 +3,22 @@ class PcmProcessor extends AudioWorkletProcessor {
     super();
     this.outputRate = 16000;
     this.pending = new Float32Array();
+    this.muted = false;
+    this.port.onmessage = (event) => {
+      if (event.data?.type === "mute") {
+        this.muted = Boolean(event.data.muted);
+        if (this.muted) this.pending = new Float32Array();
+        return;
+      }
+      if (event.data?.type !== "flush") return;
+      if (this.pending.length > 0) {
+        const finalSamples = new Float32Array(1600);
+        finalSamples.set(this.pending.subarray(0, 1600));
+        this.postPcmChunk(finalSamples);
+        this.pending = new Float32Array();
+      }
+      this.port.postMessage({ type: "flush-complete" });
+    };
   }
 
   appendPending(samples) {
@@ -15,6 +31,7 @@ class PcmProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs) {
+    if (this.muted) return true;
     const input = inputs[0];
     if (!input || input.length === 0) return true;
 
@@ -51,20 +68,7 @@ class PcmProcessor extends AudioWorkletProcessor {
     const completeLength =
       Math.floor(this.pending.length / 1600) * 1600;
     for (let start = 0; start < completeLength; start += 1600) {
-      const pcm = new ArrayBuffer(3200);
-      const view = new DataView(pcm);
-      for (let i = 0; i < 1600; i += 1) {
-        const sample = Math.max(
-          -1,
-          Math.min(1, this.pending[start + i]),
-        );
-        const int16 =
-          sample < 0
-            ? Math.round(sample * 32768)
-            : Math.round(sample * 32767);
-        view.setInt16(i * 2, int16, true);
-      }
-      this.port.postMessage(pcm, [pcm]);
+      this.postPcmChunk(this.pending.subarray(start, start + 1600));
     }
 
     if (completeLength > 0) {
@@ -72,6 +76,19 @@ class PcmProcessor extends AudioWorkletProcessor {
     }
 
     return true;
+  }
+
+  postPcmChunk(samples) {
+    const pcm = new ArrayBuffer(3200);
+    const view = new DataView(pcm);
+    for (let i = 0; i < 1600; i += 1) {
+      const sample = Math.max(-1, Math.min(1, samples[i] || 0));
+      const int16 = sample < 0
+        ? Math.round(sample * 32768)
+        : Math.round(sample * 32767);
+      view.setInt16(i * 2, int16, true);
+    }
+    this.port.postMessage(pcm, [pcm]);
   }
 }
 

@@ -33,7 +33,7 @@ type LiveStatus =
   | "completed"
   | "failed";
 
-const COMPLETION_TIMEOUT_MS = 30_000;
+const COMPLETION_TIMEOUT_MS = 60_000;
 
 export default function LiveSubtitlePage() {
   const { preferences } = useAppSettings();
@@ -41,7 +41,7 @@ export default function LiveSubtitlePage() {
   const [sourceLanguage, setSourceLanguage] = useState("");
   const [targetLanguages, setTargetLanguages] = useState<string[]>([]);
   const [languageOptions, setLanguageOptions] = useState<Language[]>([]);
-  const [vocabularyTarget, setVocabularyTarget] = useState<{ segment: TranscriptSegment; term: string } | null>(null);
+  const [vocabularyTarget, setVocabularyTarget] = useState<{ segment: TranscriptSegment; term: string; source: string; target: string } | null>(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [status, setStatus] = useState<LiveStatus>("idle");
@@ -306,8 +306,8 @@ export default function LiveSubtitlePage() {
         </div>
       )}
 
-      <SubtitleList segments={segments} showSource={preferences.showSource} showTranslated={preferences.showTranslated} fontSize={preferences.fontSize} autoScroll={preferences.autoScroll} title={t("realtimeSubtitles")} emptyText={t("subtitlesEmpty")} onAnalyze={(segment, term) => setVocabularyTarget({ segment, term })} />
-      {vocabularyTarget && sessionId && <VocabularyAnalyzeDialog initialTerm={vocabularyTarget.term} context={vocabularyTarget.segment.text} languages={languageOptions} initialSource={sourceLanguage} initialTarget={targetLanguages[0] || ""} sessionId={sessionId} segmentId={vocabularyTarget.segment.id} onClose={() => setVocabularyTarget(null)}/>}
+      <SubtitleList segments={segments} showSource={preferences.showSource} showTranslated={preferences.showTranslated} fontSize={preferences.fontSize} autoScroll={preferences.autoScroll} title={t("realtimeSubtitles")} emptyText={t("subtitlesEmpty")} addLabel={t("addToNotebook")} originalLabel={t("originalSubtitle")} sourceLanguageCode={sourceLanguage} onAnalyze={(segment, term, fromLanguage, toLanguage) => setVocabularyTarget({ segment, term, source: fromLanguage || sourceLanguage, target: toLanguage || targetLanguages[0] || "" })} />
+      {vocabularyTarget && sessionId && <VocabularyAnalyzeDialog initialTerm={vocabularyTarget.term} context={vocabularyTarget.segment.text} languages={languageOptions} initialSource={vocabularyTarget.source} initialTarget={vocabularyTarget.target} sessionId={sessionId} segmentId={vocabularyTarget.segment.id} onClose={() => setVocabularyTarget(null)}/>}
     </div>
   );
 }

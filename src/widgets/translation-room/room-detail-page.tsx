@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Mic, MicOff } from "lucide-react";
 import {
   endTranslationRoom,
   getTranslationRoom,
@@ -10,6 +11,7 @@ import {
   selectRoomLanguage,
   startTranslationRoom,
 } from "@/entities/translation-room/api/translation-room.api";
+import { stopSubtitleSession } from "@/entities/subtitle-session/api/subtitle-session.api";
 import type { TranslationRoom } from "@/entities/translation-room/model/translation-room.types";
 import { PcmAudioCapture } from "@/shared/audio/pcm-audio-capture";
 import {
@@ -19,6 +21,14 @@ import {
 } from "@/shared/realtime/ai-audio-client";
 import { useRoomEvents } from "@/features/translation-room/model/use-room-events";
 
+type MicrophoneState =
+  | "idle"
+  | "starting"
+  | "active"
+  | "stopping"
+  | "stop-failed"
+  | "ended";
+
 interface RoomDetailPageProps {
   roomId: string;
 }
@@ -27,9 +37,19 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
   const router = useRouter();
   const [room, setRoom] = useState<TranslationRoom | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [audioActive, setAudioActive] = useState(false);
+  const [microphoneState, setMicrophoneState] =
+    useState<MicrophoneState>("idle");
+  const [microphoneMuted, setMicrophoneMuted] = useState(false);
   const captureRef = useRef<PcmAudioCapture | null>(null);
   const aiClientRef = useRef<AiAudioClient | null>(null);
+  const microphoneStateRef = useRef<MicrophoneState>("idle");
+  const microphoneOperationRef = useRef(false);
+  const microphoneSessionIdRef = useRef<string | null>(null);
+
+  const updateMicrophoneState = (state: MicrophoneState) => {
+    microphoneStateRef.current = state;
+    setMicrophoneState(state);
+  };
 
   const fetchRoom = useCallback(async () => {
     try {
@@ -44,6 +64,14 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
   useEffect(() => {
     queueMicrotask(() => void fetchRoom());
   }, [fetchRoom]);
+
+  useEffect(() => {
+    const sessionId = room?.mySession?.id ?? null;
+    if (!sessionId || microphoneSessionIdRef.current === sessionId) return;
+
+    microphoneSessionIdRef.current = sessionId;
+    updateMicrophoneState("idle");
+  }, [room?.mySession?.id]);
 
   useEffect(() => {
     if (!room || (room.status !== "waiting" && room.status !== "active")) {
@@ -100,6 +128,7 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
       captureRef.current = null;
       aiClientRef.current?.close();
       aiClientRef.current = null;
+      setMicrophoneMuted(false);
       await leaveTranslationRoom(roomId);
       router.push("/translation-rooms");
     } catch (err) {
@@ -109,6 +138,16 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
 
   const handleStartAudio = async () => {
     if (!room?.mySession) return;
+    if (
+      microphoneOperationRef.current ||
+      microphoneStateRef.current !== "idle"
+    ) {
+      return;
+    }
+
+    const session = room.mySession;
+    microphoneOperationRef.current = true;
+    updateMicrophoneState("starting");
     setError(null);
     const mockMode =
       process.env.NODE_ENV !== "production" &&
@@ -131,9 +170,9 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
           audioChunkUrl:
             process.env.NEXT_PUBLIC_BE1_AUDIO_CHUNK_URL ||
             DEFAULT_BE1_AUDIO_CHUNK_URL,
-          sessionId: room.mySession.id,
-          sourceLanguageCode: room.mySession.sourceLanguageCode,
-          targetLanguageCodes: room.mySession.targetLanguageCodes,
+          sessionId: session.id,
+          sourceLanguageCode: session.sourceLanguageCode,
+          targetLanguageCodes: session.targetLanguageCodes,
         },
         mockMode,
       );
@@ -142,26 +181,90 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
       await aiClient.connect();
       pendingChunks.forEach((chunk) => aiClient?.sendPcmChunk(chunk));
       pendingChunks.length = 0;
-      setAudioActive(true);
+      setMicrophoneMuted(false);
+      updateMicrophoneState("active");
     } catch (err) {
-      await captureRef.current?.stop();
+      const capture = captureRef.current;
       captureRef.current = null;
+      try {
+        await capture?.stop();
+      } catch {
+        // Preserve the startup error while still releasing the audio client.
+      }
       aiClientRef.current?.close();
       aiClientRef.current = null;
+      setMicrophoneMuted(false);
+      updateMicrophoneState("idle");
       setError(err instanceof Error ? err.message : "Unable to start microphone.");
+    } finally {
+      microphoneOperationRef.current = false;
     }
   };
 
+  const handleToggleMute = () => {
+    const nextMuted = !microphoneMuted;
+    captureRef.current?.setMuted(nextMuted);
+    setMicrophoneMuted(nextMuted);
+  };
+
   const handleStopAudio = async () => {
+    const sessionId = room?.mySession?.id;
+    const currentState = microphoneStateRef.current;
+    if (
+      !sessionId ||
+      microphoneOperationRef.current ||
+      (currentState !== "active" && currentState !== "stop-failed")
+    ) {
+      return;
+    }
+
+    microphoneOperationRef.current = true;
+    updateMicrophoneState("stopping");
+    setError(null);
+    let deliveryError: Error | null = null;
+    let captureError: Error | null = null;
+
     try {
-      await captureRef.current?.stop();
+      const capture = captureRef.current;
       captureRef.current = null;
-      await aiClientRef.current?.finalize();
+      try {
+        await capture?.stop();
+      } catch (err) {
+        captureError =
+          err instanceof Error ? err : new Error("Could not stop microphone capture.");
+      }
+
+      const aiClient = aiClientRef.current;
+      aiClientRef.current = null;
+      if (aiClient) {
+        try {
+          await aiClient.finalize();
+        } catch (err) {
+          deliveryError =
+            err instanceof Error
+              ? err
+              : new Error("Failed to finish sending audio to BE1.");
+        } finally {
+          aiClient.close();
+        }
+      }
+
+      await stopSubtitleSession(sessionId);
+      aiClientRef.current = null;
+      setMicrophoneMuted(false);
+      updateMicrophoneState("ended");
+      if (captureError || deliveryError) {
+        const detail = captureError?.message ?? deliveryError?.message;
+        setError(`Microphone session ended, but audio delivery had an error: ${detail}`);
+      }
+    } catch (err) {
       aiClientRef.current?.close();
       aiClientRef.current = null;
-      setAudioActive(false);
-    } catch (err) {
+      setMicrophoneMuted(false);
+      updateMicrophoneState("stop-failed");
       setError(err instanceof Error ? err.message : "Unable to stop microphone.");
+    } finally {
+      microphoneOperationRef.current = false;
     }
   };
 
@@ -271,19 +374,66 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
             ))}
           </div>
           {room.status === "active" && room.mySession && (
-            <button
-              type="button"
-              onClick={() =>
-                audioActive
-                  ? void handleStopAudio()
-                  : void handleStartAudio()
-              }
-              className={`mt-5 w-full rounded-lg px-4 py-3 font-medium text-white ${
-                audioActive ? "bg-red-600" : "bg-violet-600"
-              }`}
-            >
-              {audioActive ? "Stop microphone" : "Start microphone"}
-            </button>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    microphoneState === "active" ||
+                    microphoneState === "stop-failed"
+                  ) {
+                    void handleStopAudio();
+                  } else {
+                    void handleStartAudio();
+                  }
+                }}
+                disabled={
+                  microphoneState === "starting" ||
+                  microphoneState === "stopping" ||
+                  microphoneState === "ended"
+                }
+                className={`flex-1 rounded-lg px-4 py-3 font-medium text-white ${
+                  microphoneState === "active" ||
+                  microphoneState === "stopping" ||
+                  microphoneState === "stop-failed"
+                    ? "bg-red-600"
+                    : "bg-violet-600"
+                }`}
+              >
+                {microphoneState === "starting"
+                  ? "Starting microphone..."
+                  : microphoneState === "active"
+                    ? "End microphone session"
+                    : microphoneState === "stopping"
+                      ? "Ending microphone session..."
+                      : microphoneState === "stop-failed"
+                        ? "Retry ending microphone session"
+                        : microphoneState === "ended"
+                          ? "Microphone session ended"
+                          : "Start microphone"}
+              </button>
+              {microphoneState === "active" && (
+                <button
+                  type="button"
+                  aria-label="Mute microphone"
+                  aria-pressed={microphoneMuted}
+                  title={
+                    microphoneMuted
+                      ? "Unmute microphone"
+                      : "Mute microphone"
+                  }
+                  onClick={handleToggleMute}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-4 py-3 font-medium ${
+                    microphoneMuted
+                      ? "border-red-200 bg-red-50 text-red-700"
+                      : "border-slate-300 text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {microphoneMuted ? <MicOff size={18} /> : <Mic size={18} />}
+                  <span>{microphoneMuted ? "Muted" : "Mute"}</span>
+                </button>
+              )}
+            </div>
           )}
           {room.status === "active" && (
             <p className="mt-3 text-xs text-slate-500">
@@ -310,6 +460,19 @@ export default function RoomDetailPage({ roomId }: RoomDetailPageProps) {
                     {event.participantName} · {event.languageCode}
                   </p>
                   <p className="mt-1 text-slate-900">{event.text}</p>
+                   {(event.translations ?? []).map((translation) => (
+                     <div
+                       key={translation.targetLanguageCode}
+                       className="mt-2 border-t border-slate-100 pt-2"
+                     >
+                       <p className="text-xs font-medium uppercase text-slate-500">
+                         {translation.targetLanguageCode}
+                       </p>
+                       <p className="mt-1 text-slate-700">
+                         {translation.translatedText}
+                       </p>
+                     </div>
+                   ))}
                 </div>
               ))}
             </div>

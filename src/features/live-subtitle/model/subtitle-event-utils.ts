@@ -27,6 +27,10 @@ function parseTranscriptSegment(value: unknown): TranscriptSegment | null {
   return {
     id: segment.id,
     sequenceNumber: segment.sequenceNumber,
+    sourceLanguageCode:
+      typeof segment.sourceLanguageCode === "string"
+        ? segment.sourceLanguageCode
+        : null,
     text: segment.text,
     startMs: typeof segment.startMs === "number" ? segment.startMs : null,
     endMs: typeof segment.endMs === "number" ? segment.endMs : null,

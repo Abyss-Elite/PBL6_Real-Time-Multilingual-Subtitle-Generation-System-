@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authenticatedFetch } from "@/lib/api/client";
 import { getApiBaseUrl } from "@/entities/subtitle-session/api/subtitle-session.api";
 import type { RoomSubtitleEvent } from "@/entities/translation-room/model/translation-room.types";
 
@@ -56,7 +57,7 @@ export function useRoomEvents({
         if (token) headers.set("Authorization", `Bearer ${token}`);
         headers.set("Last-Event-ID", lastEventIdRef.current);
 
-        const response = await fetch(
+        const response = await authenticatedFetch(
           `${getApiBaseUrl()}/translation-rooms/${encodeURIComponent(roomId)}/events`,
           {
             credentials: "include",
@@ -127,8 +128,9 @@ export function useRoomEvents({
         const event = payload as RoomSubtitleEvent;
         if (eventId) lastEventIdRef.current = eventId;
         setEvents((current) => {
-          if (current.some((item) => item.id === event.id)) return current;
-          return [...current, event].sort(
+          const byId = new Map(current.map((item) => [item.id, item]));
+          byId.set(event.id, event);
+          return [...byId.values()].sort(
             (left, right) =>
               BigInt(left.id) > BigInt(right.id) ? 1 : -1,
           );

@@ -32,6 +32,7 @@ describe("subtitle event utilities", () => {
       parseSubtitleSegment({
         id: "a",
         sequenceNumber: 1,
+        sourceLanguageCode: "vi",
         text: "Xin chào",
         startMs: 0,
         endMs: 1000,
@@ -43,6 +44,7 @@ describe("subtitle event utilities", () => {
     ).toEqual({
       id: "a",
       sequenceNumber: 1,
+      sourceLanguageCode: "vi",
       text: "Xin chào",
       startMs: 0,
       endMs: 1000,

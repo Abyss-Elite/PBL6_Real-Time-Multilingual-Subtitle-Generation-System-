@@ -3,6 +3,7 @@ import type {
   CreateSubtitleSessionDto,
   TranscriptSegment,
 } from "../model/subtitle-session.types";
+import { authenticatedFetch } from "@/lib/api/client";
 
 export function getApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -23,7 +24,7 @@ async function request<T>(
     }
   }
 
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+  const response = await authenticatedFetch(`${getApiBaseUrl()}${path}`, {
     ...options,
     credentials: "include",
     headers,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authenticatedFetch } from "@/lib/api/client";
 import {
   getApiBaseUrl,
   getSubtitleSegments,
@@ -57,13 +58,16 @@ export function useSubtitleEvents({
     recoveryRef.current = requestedSessionId;
 
     try {
-      const highestSequence = segmentsRef.current.reduce(
-        (highest, segment) => Math.max(highest, segment.sequenceNumber),
-        0,
+      const knownSequences = new Set(
+        segmentsRef.current.map((segment) => segment.sequenceNumber),
       );
+      let contiguousSequence = 0;
+      while (knownSequences.has(contiguousSequence + 1)) {
+        contiguousSequence += 1;
+      }
       const recovered = await getSubtitleSegments(
         requestedSessionId,
-        highestSequence,
+        contiguousSequence,
         100,
       );
       if (activeSessionIdRef.current !== requestedSessionId) return;
@@ -170,7 +174,7 @@ export function useSubtitleEvents({
           headers.set("Authorization", `Bearer ${accessToken}`);
         }
 
-        const response = await fetch(eventsUrl, {
+        const response = await authenticatedFetch(eventsUrl, {
           credentials: "include",
           headers,
           signal: abortController.signal,

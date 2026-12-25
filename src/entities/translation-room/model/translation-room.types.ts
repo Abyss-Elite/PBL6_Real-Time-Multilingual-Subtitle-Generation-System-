@@ -53,7 +53,7 @@ export interface JoinRoomInfo {
   id: string;
   roomCode: string;
   name: string;
-  status: TranslationRoomStatus;
+  status: "waiting" | "active";
   languages: RoomLanguage[];
 }
 
@@ -109,4 +109,8 @@ export interface RoomSubtitleEvent {
   languageCode: string;
   text: string;
   isOriginal: boolean;
+  translations: Array<{
+    targetLanguageCode: string;
+    translatedText: string;
+  }>;
 }

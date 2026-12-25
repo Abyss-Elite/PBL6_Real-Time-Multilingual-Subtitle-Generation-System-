@@ -2,6 +2,7 @@ import type {
   UserSetting,
   UpdateSettingDto,
 } from "../model/setting.types";
+import { authenticatedFetch } from "@/lib/api/client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -14,7 +15,7 @@ async function request<T>(
   endpoint: string,
   options?: RequestInit
 ): Promise<T> {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await authenticatedFetch(`${API_URL}${endpoint}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",

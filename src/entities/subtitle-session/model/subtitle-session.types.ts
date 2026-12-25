@@ -40,6 +40,7 @@ export interface SegmentTranslation {
 export interface TranscriptSegment {
   id: string;
   sequenceNumber: number;
+  sourceLanguageCode?: string | null;
   text: string;
   startMs: number | null;
   endMs: number | null;

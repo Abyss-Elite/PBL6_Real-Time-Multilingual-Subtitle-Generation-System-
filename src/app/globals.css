@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -33,7 +35,13 @@ html.dark body {
 
 html.dark .bg-white,
 html.dark .bg-slate-50,
+html.dark .bg-slate-100,
 html.dark .bg-red-50,
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-100,
+html.dark .bg-violet-50,
+html.dark .bg-emerald-50,
+html.dark .bg-amber-50,
 html.dark [class~="bg-white/70"],
 html.dark [class~="bg-white/60"],
 html.dark [class~="bg-[#F7F9FF]"],
@@ -59,8 +67,31 @@ html.dark .text-violet-700 {
   color: #c4b5fd;
 }
 
+html.dark .text-indigo-600,
+html.dark .text-indigo-700,
+html.dark .text-indigo-800 {
+  color: #a5b4fc;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800 {
+  color: #6ee7b7;
+}
+
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #fcd34d;
+}
+
+html.dark .text-red-600,
+html.dark .text-red-700 {
+  color: #fca5a5;
+}
+
 html.dark .border-slate-100,
 html.dark .border-slate-200,
+html.dark .border-indigo-100,
+html.dark .border-indigo-200,
 html.dark [class~="border-[#DDE6F7]"],
 html.dark [class~="border-[#DCE4FF]"] {
   border-color: #2b3850;

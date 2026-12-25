@@ -13,6 +13,7 @@ import { translate } from "@/shared/i18n";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
 import { BookPlus, FileText, Mic, Search } from "lucide-react";
 import { VocabularyAnalyzeDialog } from "@/features/vocabulary/ui/VocabularyAnalyzeDialog";
+import { SegmentedText } from "@/features/vocabulary/ui/SegmentedText";
 
 interface Translation {
   id: string;
@@ -37,15 +38,9 @@ interface TranscriptDetail {
   title: string | null;
   status: string;
 
-  sourceLanguage: {
-    code: string;
-    name: string;
-  } | null;
+  sourceLanguage: HistoryItem["sourceLanguage"];
 
-  targetLanguages: Array<{
-    code: string;
-    name: string;
-  }>;
+  targetLanguages: HistoryItem["targetLanguages"];
 
   startedAt: string | null;
   endedAt: string | null;
@@ -121,6 +116,16 @@ function getLanguageFlag(code: string) {
   return flags[code.toLowerCase()] || "🌐";
 }
 
+function localizedLanguageName(code: string, fallback: string, locale: "vi" | "en" | "ja") {
+  const names: Record<string, [string, string, string]> = {
+    vi: ["Tiếng Việt", "Vietnamese", "ベトナム語"],
+    en: ["Tiếng Anh", "English", "英語"],
+    ja: ["Tiếng Nhật", "Japanese", "日本語"],
+  };
+  const index = locale === "vi" ? 0 : locale === "ja" ? 2 : 1;
+  return names[code.toLowerCase()]?.[index] || fallback;
+}
+
 function getStatusLabel(status: string, t: (key: Parameters<typeof translate>[1]) => string) {
   const statusKeys = {
     created: "sessionStatusCreated",
@@ -158,7 +163,7 @@ export default function TranscriptHistoryPage() {
   const [editTitle, setEditTitle] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [vocabularyTarget, setVocabularyTarget] = useState<{ term: string; context: string; segmentId: string } | null>(null);
+  const [vocabularyTarget, setVocabularyTarget] = useState<{ term: string; context: string; segmentId: string; source: string; target: string } | null>(null);
 
   async function saveTitle(id: string) {
     const title = editTitle.trim();
@@ -348,10 +353,10 @@ export default function TranscriptHistoryPage() {
 
         </div>
 
-        <div className="grid min-h-[600px] grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]">
+        <div className="grid grid-cols-1 gap-6 xl:h-[calc(100dvh-14rem)] xl:min-h-[24rem] xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]">
           {/* LEFT: History list */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <div className="mb-5">
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <div className="mb-5 shrink-0">
               <h2 className="font-semibold text-slate-800">
                 {t("transcriptHistory")}
               </h2>
@@ -363,7 +368,7 @@ export default function TranscriptHistoryPage() {
             </div>
 
             {/* Search and filter */}
-            <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+            <div className="mb-5 flex shrink-0 flex-col gap-3 sm:flex-row">
               <div className="relative flex-1">
                 <Search aria-hidden="true" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
 
@@ -404,7 +409,7 @@ export default function TranscriptHistoryPage() {
             </div>
 
             {/* Table header */}
-            <div className="hidden grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 md:grid">
+            <div className="hidden shrink-0 grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 md:grid">
               <span>{t("session")}</span>
               <span>{t("languages")}</span>
               <span>{t("date")}</span>
@@ -446,7 +451,7 @@ export default function TranscriptHistoryPage() {
               )}
 
             {/* History items */}
-            <div className="divide-y divide-slate-100">
+            <div className="max-h-[50vh] flex-none divide-y divide-slate-100 overflow-y-auto overscroll-contain xl:max-h-none xl:min-h-0 xl:flex-1">
               {filteredItems.map((item) => {
                 const isSelected =
                   item.id === selectedId;
@@ -454,15 +459,15 @@ export default function TranscriptHistoryPage() {
                 return (
                   <div
                     key={item.id}
-                    className={`group grid grid-cols-1 gap-3 px-3 py-4 transition md:grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] md:items-center md:gap-4 ${
+                    className={`group grid grid-cols-1 gap-3 rounded-xl border border-transparent px-3 py-4 transition-colors duration-200 md:grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] md:items-center md:gap-4 ${
                       isSelected
-                        ? "rounded-xl bg-[#F7F9FF]"
-                        : "hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                        ? "border-[#E5EAFF] bg-[#F7F9FF]"
+                        : "hover:border-slate-200 hover:bg-slate-50/70 dark:hover:border-slate-700 dark:hover:bg-slate-800/30"
                     }`}
                   >
                     {/* Session */}
                     <div>
-                      <button type="button" onClick={() => setSelectedId(item.id)} className="block w-full truncate text-left text-sm font-semibold text-slate-700 dark:group-hover:text-slate-100">
+                      <button type="button" onClick={() => setSelectedId(item.id)} className="block w-full truncate text-left text-sm font-semibold text-slate-700">
                         {item.title || t("untitledSession")}
                       </button>
 
@@ -475,7 +480,7 @@ export default function TranscriptHistoryPage() {
                       </p>
                     </div>
                     {/* Languages */}
-                    <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:group-hover:text-slate-100">
+                    <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500 ">
                       {item.sourceLanguage && (
                         <>
                           <span>
@@ -487,8 +492,7 @@ export default function TranscriptHistoryPage() {
 
                           <span>
                             {
-                              item.sourceLanguage
-                                .name
+                              localizedLanguageName(item.sourceLanguage.code, item.sourceLanguage.nativeName || item.sourceLanguage.name, preferences.displayLanguage)
                             }
                           </span>
 
@@ -507,14 +511,14 @@ export default function TranscriptHistoryPage() {
                             {getLanguageFlag(
                               language.code,
                             )}{" "}
-                            {language.name}
+                            {localizedLanguageName(language.code, language.nativeName || language.name, preferences.displayLanguage)}
                           </span>
                         ),
                       )}
                     </div>
 
                     {/* Date */}
-                    <div className="text-xs text-slate-500 dark:group-hover:text-slate-100">
+                    <div className="text-xs text-slate-500">
                       <p>
                         {formatDate(
                           item.startedAt ||
@@ -559,28 +563,27 @@ export default function TranscriptHistoryPage() {
           </div>
 
           {/* RIGHT: Session detail */}
-          <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <div className="border-b border-slate-100 pb-5">
+          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 text-slate-900 shadow-sm">
+            <div className="min-w-0 shrink-0 border-b border-slate-100 pb-5">
               <p className="text-xs font-medium text-slate-400">
                 {t("sessionDetails")}
               </p>
 
               {selectedDetail && (
                 <>
-                  <h2 className="mt-2 text-lg font-bold text-slate-800">
+                  <h2 className="mt-2 min-w-0 break-words text-lg font-bold text-slate-900 [overflow-wrap:anywhere] dark:text-white">
                     {selectedDetail.title || t("untitledSession")}
                   </h2>
 
                   <div className="mt-3 flex flex-wrap gap-2">
                     {selectedDetail.sourceLanguage && (
-                      <span className="rounded-lg bg-[#F7F9FF] px-2.5 py-1 text-xs text-[#5B7CFA]">
+                      <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs text-indigo-700">
                         {getLanguageFlag(
                           selectedDetail
                             .sourceLanguage.code,
                         )}{" "}
                         {
-                          selectedDetail
-                            .sourceLanguage.name
+                          localizedLanguageName(selectedDetail.sourceLanguage.code, selectedDetail.sourceLanguage.nativeName || selectedDetail.sourceLanguage.name, preferences.displayLanguage)
                         }
                       </span>
                     )}
@@ -589,13 +592,13 @@ export default function TranscriptHistoryPage() {
                       (language) => (
                         <span
                           key={language.code}
-                          className="rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-500"
+                          className="rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-600"
                         >
                           →{" "}
                           {getLanguageFlag(
                             language.code,
                           )}{" "}
-                          {language.name}
+                          {localizedLanguageName(language.code, language.nativeName || language.name, preferences.displayLanguage)}
                         </span>
                       ),
                     )}
@@ -606,7 +609,7 @@ export default function TranscriptHistoryPage() {
 
             {/* Detail loading */}
             {detailLoading && (
-              <div className="flex min-h-80 items-center justify-center">
+              <div className="flex min-h-40 flex-1 items-center justify-center">
                 <p className="text-sm text-slate-400">
                   {t("loadingTranscript")}
                 </p>
@@ -616,7 +619,7 @@ export default function TranscriptHistoryPage() {
             {/* No selected session */}
             {!detailLoading &&
               !selectedDetail && (
-                <div className="flex min-h-80 flex-col items-center justify-center text-center">
+                <div className="flex min-h-40 flex-1 flex-col items-center justify-center text-center">
                   <Mic aria-hidden="true" size={30} className="text-slate-400" />
 
                   <p className="mt-3 text-sm text-slate-400">
@@ -628,12 +631,13 @@ export default function TranscriptHistoryPage() {
             {/* Transcript */}
             {!detailLoading &&
               selectedDetail && (
-                <div className="mt-5 max-h-[520px] space-y-4 overflow-y-auto pr-1">
+                <div style={{ fontSize: `${preferences.fontSize}px` }} className="mt-5 max-h-[60vh] flex-none space-y-4 overflow-y-auto overscroll-contain pr-1 xl:min-h-0 xl:max-h-none xl:flex-1">
+                  {!preferences.showSource && !preferences.showTranslated && <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">{preferences.displayLanguage === "vi" ? "Transcript đang bị ẩn theo cài đặt hiển thị." : preferences.displayLanguage === "ja" ? "文字起こしは表示設定で非表示になっています。" : "Transcript is hidden by your display settings."}</p>}
                   {selectedDetail.segments.map(
                     (segment) => (
                       <div
                         key={segment.id}
-                        className="rounded-xl bg-slate-50 p-4"
+                        className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-slate-900"
                       >
                         <div className="mb-2 flex items-center justify-between">
                           <span className="text-xs font-medium text-[#5B7CFA]">
@@ -642,16 +646,37 @@ export default function TranscriptHistoryPage() {
                             )}
                           </span>
 
-                          <div className="flex items-center gap-2"><span className="text-xs text-slate-400">#{segment.sequenceNumber}</span><button type="button" onClick={() => { const selected = window.getSelection()?.toString().trim(); setVocabularyTarget({ term: selected || segment.text, context: segment.text, segmentId: segment.id }); }} className="flex items-center gap-1 rounded-lg border border-indigo-100 bg-white px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"><BookPlus size={13}/> Thêm từ</button></div>
+                          <div className="flex items-center gap-2"><span className="text-xs text-slate-500 dark:text-slate-400">#{segment.sequenceNumber}</span><button type="button" onClick={() => { const selected = window.getSelection()?.toString().trim(); const source = selectedDetail.sourceLanguage?.code || languages[0]?.code || ""; const target = segment.translations[0]?.languageCode || languages.find((language) => language.code !== source)?.code || ""; setVocabularyTarget({ term: selected || segment.text, context: segment.text, segmentId: segment.id, source, target }); }} className="flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"><BookPlus size={13}/> {preferences.displayLanguage === "vi" ? "Thêm từ vựng" : preferences.displayLanguage === "ja" ? "単語を追加" : "Add vocabulary"}</button></div>
                         </div>
 
                         {/* Original text */}
-                        <p className="text-sm leading-6 text-slate-700">
-                          {segment.text}
-                        </p>
+                        {preferences.showSource && (
+                          <p
+                            style={{ fontSize: `${preferences.fontSize}px` }}
+                            className="leading-6 text-slate-800 dark:text-slate-100"
+                          >
+                            <SegmentedText
+                              text={segment.text}
+                              languageCode={selectedDetail.sourceLanguage?.code || "und"}
+                              onSelect={(term) => {
+                                const source = selectedDetail.sourceLanguage?.code || languages[0]?.code || "";
+                                const target = segment.translations[0]?.languageCode ||
+                                  languages.find((language) => language.code !== source)?.code || "";
+
+                                setVocabularyTarget({
+                                  term,
+                                  context: segment.text,
+                                  segmentId: segment.id,
+                                  source,
+                                  target,
+                                });
+                              }}
+                            />
+                          </p>
+                        )}
 
                         {/* Translations */}
-                        {segment.translations.length >
+                        {preferences.showTranslated && segment.translations.length >
                           0 && (
                           <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
                             {segment.translations.map(
@@ -661,19 +686,17 @@ export default function TranscriptHistoryPage() {
                                     translation.id
                                   }
                                 >
-                                  <p className="mb-1 text-xs text-slate-400">
+                                  <p className="leading-6 text-slate-800 dark:text-slate-100">
                                     {getLanguageFlag(
                                       translation.languageCode,
                                     )}{" "}
                                     {
-                                      translation.languageName
+                                      localizedLanguageName(translation.languageCode, translation.languageName, preferences.displayLanguage)
                                     }
                                   </p>
 
-                                  <p className="text-sm leading-6 text-slate-500">
-                                    {
-                                      translation.text
-                                    }
+                                  <p style={{ fontSize: `${preferences.fontSize}px` }} className="leading-6 text-slate-900 dark:text-slate-100">
+                                    <SegmentedText text={translation.text} languageCode={translation.languageCode} onSelect={(term) => setVocabularyTarget({ term, context: segment.text, segmentId: segment.id, source: translation.languageCode, target: selectedDetail.sourceLanguage?.code || languages.find((language) => language.code !== translation.languageCode)?.code || "" })}/>
                                   </p>
                                 </div>
                               ),
@@ -698,7 +721,7 @@ export default function TranscriptHistoryPage() {
       </div>
       {editingId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingId(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="edit-session-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-session-title" style={{ fontSize: `${preferences.fontSize}px` }} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
             <h2 id="edit-session-title" className="text-lg font-semibold text-slate-900">{t("editSession")}</h2>
             <label htmlFor="session-title" className="mt-5 block text-sm font-medium text-slate-700">{t("sessionTitle")}</label>
             <input id="session-title" autoFocus value={editTitle} maxLength={255} onChange={(event) => setEditTitle(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void saveTitle(editingId); }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-800 outline-none focus:border-violet-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100" />
@@ -712,7 +735,7 @@ export default function TranscriptHistoryPage() {
       )}
       {deleteId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-session-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-session-title" style={{ fontSize: `${preferences.fontSize}px` }} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
             <h2 id="delete-session-title" className="text-lg font-semibold text-slate-900">{t("deleteSession")}</h2>
             <p className="mt-2 text-sm text-slate-500">{t("deleteSessionDescription")}</p>
             <div className="mt-6 flex justify-end gap-3">
@@ -722,7 +745,7 @@ export default function TranscriptHistoryPage() {
           </section>
         </div>
       )}
-      {vocabularyTarget && selectedDetail && languages.length > 1 && <VocabularyAnalyzeDialog initialTerm={vocabularyTarget.term} context={vocabularyTarget.context} languages={languages} initialSource={selectedDetail.sourceLanguage?.code || languages[0].code} initialTarget={selectedDetail.targetLanguages.find((item) => item.code !== (selectedDetail.sourceLanguage?.code || languages[0].code))?.code || languages.find((item) => item.code !== (selectedDetail.sourceLanguage?.code || languages[0].code))?.code || ""} sessionId={selectedDetail.id} segmentId={vocabularyTarget.segmentId} onClose={() => setVocabularyTarget(null)}/>}
+      {vocabularyTarget && selectedDetail && languages.length > 1 && <VocabularyAnalyzeDialog initialTerm={vocabularyTarget.term} context={vocabularyTarget.context} languages={languages} initialSource={vocabularyTarget.source} initialTarget={vocabularyTarget.target} sessionId={selectedDetail.id} segmentId={vocabularyTarget.segmentId} onClose={() => setVocabularyTarget(null)}/>}
     </DashboardLayout>
   );
 }

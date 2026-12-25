@@ -44,22 +44,49 @@ async function refreshAccessToken(): Promise<boolean> {
   return refreshRequest;
 }
 
-async function request<T>(endpoint: string, options: RequestInit, retried = false): Promise<T> {
+export async function refreshAuthSession(): Promise<boolean> {
+  const refreshed = await refreshAccessToken();
+  if (!refreshed && typeof window !== "undefined") clearSession();
+  return refreshed;
+}
+
+function isPublicAuthRequest(input: RequestInfo | URL) {
+  const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  return /\/auth\/(login|register|verify-email|forgot-password|reset-password|refresh)(?:[/?#]|$)/.test(rawUrl);
+}
+
+/** Fetch an authenticated endpoint and transparently rotate an expired access token once. */
+export async function authenticatedFetch(
+  input: RequestInfo | URL,
+  options: RequestInit = {},
+): Promise<Response> {
+  const send = (retry: boolean): Promise<Response> => {
+    const headers = new Headers(options.headers);
+    const accessToken = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
+    if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+    return fetch(input, { ...options, headers }).then(async (response) => {
+      if (response.status !== 401 || typeof window === "undefined" || isPublicAuthRequest(input)) {
+        return response;
+      }
+      if (retry) {
+        clearSession();
+        return response;
+      }
+      if (await refreshAuthSession()) return send(true);
+      return response;
+    });
+  };
+
+  return send(false);
+}
+
+async function request<T>(endpoint: string, options: RequestInit): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
-  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
-
-  const response = await fetch(`${API_URL}${endpoint}`, { ...options, headers });
-  const publicAuthAction = ["/auth/login", "/auth/register", "/auth/verify-email", "/auth/forgot-password", "/auth/reset-password"].includes(endpoint);
-  if (response.status === 401 && !retried && typeof window !== "undefined" && endpoint !== "/auth/refresh" && !publicAuthAction) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) return request<T>(endpoint, options, true);
-    if (localStorage.getItem("refreshToken")) clearSession();
-  }
+  const response = await authenticatedFetch(`${API_URL}${endpoint}`, { ...options, headers });
 
   const result = (await response.json().catch(() => ({}))) as ApiEnvelope<T>;
   if (!response.ok || result.success === false) {

@@ -41,6 +41,7 @@ class MockSseStream {
 const segment: TranscriptSegment = {
   id: "segment-1",
   sequenceNumber: 1,
+  sourceLanguageCode: "vi",
   text: "Xin chào",
   startMs: 0,
   endMs: 1000,
@@ -118,6 +119,7 @@ describe("useSubtitleEvents", () => {
       MockSseStream.instances[0].emit("subtitle", {
         id: "segment-2",
         sequenceNumber: 2,
+        sourceLanguageCode: "vi",
         text: "Xin chào mọi người",
         startMs: 1000,
         endMs: 2000,
@@ -134,6 +136,7 @@ describe("useSubtitleEvents", () => {
         {
           id: "segment-2",
           sequenceNumber: 2,
+          sourceLanguageCode: "vi",
           text: "Xin chào mọi người",
           startMs: 1000,
           endMs: 2000,
