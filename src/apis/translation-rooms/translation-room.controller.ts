@@ -273,6 +273,10 @@ export class TranslationRoomController {
         text: string;
         languageCode: string;
         isOriginal: boolean;
+        translations: Array<{
+          targetLanguageCode: string;
+          translatedText: string;
+        }>;
       }) => {
         if (
           disconnected ||
@@ -319,6 +323,7 @@ export class TranslationRoomController {
           languageCode: selectedLanguage,
           text,
           isOriginal,
+          translations: data.translations,
         });
       };
 

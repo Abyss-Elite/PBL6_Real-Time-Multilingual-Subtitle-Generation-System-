@@ -77,7 +77,7 @@ export class SubtitleSessionService {
     session.startedAt = new Date();
 
     await this.repository.save(session);
-    return this.getById(id);
+    return this.getById(id, userId);
   }
 
   async stop(id: string, userId?: string) {

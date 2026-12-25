@@ -1,4 +1,5 @@
 import { AppDataSource } from "../../config/data-source";
+import type { EntityManager } from "typeorm";
 import { Language } from "../../entities/language.entity";
 import {
   RoomParticipant,
@@ -136,15 +137,21 @@ export class TranslationRoomRepository {
     await AppDataSource.transaction(async (manager) => {
       const room = await manager.getRepository(TranslationRoom).findOne({
         where: { roomCode: data.roomCode },
-        relations: { languages: true },
+        lock: { mode: "pessimistic_write" },
       });
       if (!room) {
-        return;
+        throw new Error("ROOM_NOT_FOUND");
       }
-      if (room.status !== TranslationRoomStatus.WAITING) {
-        throw new Error("ROOM_NOT_WAITING");
+      if (
+        room.status !== TranslationRoomStatus.WAITING &&
+        room.status !== TranslationRoomStatus.ACTIVE
+      ) {
+        throw new Error("ROOM_NOT_JOINABLE");
       }
 
+      room.languages = await manager
+        .getRepository(RoomLanguage)
+        .find({ where: { roomId: room.id } });
       const allowed = room.languages.some(
         (language) => language.languageCode === data.sourceLanguageCode,
       );
@@ -163,33 +170,48 @@ export class TranslationRoomRepository {
         where: { roomId: room.id, userId },
       });
 
+      let participant: RoomParticipant;
       if (existing) {
         existing.status = RoomParticipantStatus.JOINED;
         existing.sourceLanguageCode = data.sourceLanguageCode;
         existing.sourceLanguage = language;
         existing.leftAt = null;
         existing.lastSeenAt = new Date();
-        await repository.save(existing);
-        return;
+        participant = await repository.save(existing);
+      } else {
+        participant = await repository.save(
+          repository.create({
+            roomId: room.id,
+            room,
+            userId,
+            user,
+            participantKey: `user:${userId}`,
+            displayName: user.displayName || user.email,
+            role: "participant",
+            status: RoomParticipantStatus.JOINED,
+            sourceLanguageCode: data.sourceLanguageCode,
+            sourceLanguage: language,
+            targetLanguageCode: null,
+            targetLanguage: null,
+            microphoneEnabled: true,
+          }),
+        );
       }
 
-      await repository.save(
-        repository.create({
-          roomId: room.id,
-          room,
-          userId,
-          user,
-          participantKey: `user:${userId}`,
-          displayName: user.displayName || user.email,
-          role: "participant",
-          status: RoomParticipantStatus.JOINED,
-          sourceLanguageCode: data.sourceLanguageCode,
-          sourceLanguage: language,
-          targetLanguageCode: null,
-          targetLanguage: null,
-          microphoneEnabled: true,
-        }),
-      );
+      if (room.status === TranslationRoomStatus.ACTIVE) {
+        const activeSession = await manager
+          .getRepository(SubtitleSession)
+          .findOne({
+            where: {
+              roomId: room.id,
+              roomParticipantId: participant.id,
+              status: SubtitleSessionStatus.ACTIVE,
+            },
+          });
+        if (!activeSession) {
+          await this.createActiveSession(manager, room, participant);
+        }
+      }
     });
 
     const room = await this.findByCode(data.roomCode);
@@ -275,58 +297,11 @@ export class TranslationRoomRepository {
         }
       }
 
-      const sessionRepository =
-        manager.getRepository(SubtitleSession);
-      const targetRepository =
-        manager.getRepository(SessionTargetLanguage);
-      const userRepository = manager.getRepository(User);
-      const languageRepository = manager.getRepository(Language);
       const participantRepository =
         manager.getRepository(RoomParticipant);
 
       for (const participant of activeParticipants) {
-        const user = await userRepository.findOneByOrFail({
-          id: participant.userId!,
-        });
-        const sourceLanguage =
-          await languageRepository.findOneByOrFail({
-            code: participant.sourceLanguageCode!,
-          });
-        const session = sessionRepository.create({
-          userId: participant.userId,
-          user,
-          roomId,
-          room,
-          roomParticipantId: participant.id,
-          roomParticipant: participant,
-          sourceLanguageCode: participant.sourceLanguageCode,
-          sourceLanguage,
-          status: SubtitleSessionStatus.ACTIVE,
-          autoDetectSourceLanguage: false,
-          title: room.name,
-          startedAt: new Date(),
-        });
-        const savedSession = await sessionRepository.save(session);
-        const targetCodes = getRoomTargetLanguages(
-          [...roomLanguageCodes],
-          participant.sourceLanguageCode!,
-        );
-        await targetRepository.save(
-          await Promise.all(
-            targetCodes.map(async (languageCode) => {
-              const language =
-                await languageRepository.findOneByOrFail({
-                  code: languageCode,
-                });
-              return targetRepository.create({
-                sessionId: savedSession.id,
-                session: savedSession,
-                languageCode,
-                language,
-              });
-            }),
-          ),
-        );
+        await this.createActiveSession(manager, room, participant);
         participant.lastSeenAt = new Date();
         await participantRepository.save(participant);
       }
@@ -398,5 +373,72 @@ export class TranslationRoomRepository {
       .orderBy("segment.createdAt", "ASC")
       .addOrderBy("segment.id", "ASC")
       .getMany();
+  }
+
+  private async createActiveSession(
+    manager: EntityManager,
+    room: TranslationRoom,
+    participant: RoomParticipant,
+  ) {
+    if (!participant.userId || !participant.sourceLanguageCode) {
+      throw new Error("PARTICIPANT_SESSION_CONFIG_INVALID");
+    }
+
+    const user = await manager
+      .getRepository(User)
+      .findOneByOrFail({ id: participant.userId });
+    const languageRepository = manager.getRepository(Language);
+    const sourceLanguage = await languageRepository.findOneByOrFail({
+      code: participant.sourceLanguageCode,
+    });
+    const sessionRepository = manager.getRepository(SubtitleSession);
+    const session = await sessionRepository.save(
+      sessionRepository.create({
+        userId: participant.userId,
+        user,
+        roomId: room.id,
+        room,
+        roomParticipantId: participant.id,
+        roomParticipant: participant,
+        sourceLanguageCode: participant.sourceLanguageCode,
+        sourceLanguage,
+        status: SubtitleSessionStatus.ACTIVE,
+        autoDetectSourceLanguage: false,
+        title: room.name,
+        startedAt: new Date(),
+      }),
+    );
+
+    const targetCodes = getRoomTargetLanguages(
+      room.languages.map((language) => language.languageCode),
+      participant.sourceLanguageCode,
+    );
+    const targetLanguages = await languageRepository.find({
+      where: targetCodes.map((code) => ({ code })),
+    });
+    const targetsByCode = new Map(
+      targetLanguages.map((language) => [language.code, language]),
+    );
+    if (targetsByCode.size !== targetCodes.length) {
+      throw new Error("ROOM_TARGET_LANGUAGE_NOT_FOUND");
+    }
+
+    const targetRepository = manager.getRepository(SessionTargetLanguage);
+    await targetRepository.save(
+      targetCodes.map((languageCode) => {
+        const language = targetsByCode.get(languageCode);
+        if (!language) {
+          throw new Error("ROOM_TARGET_LANGUAGE_NOT_FOUND");
+        }
+        return targetRepository.create({
+          sessionId: session.id,
+          session,
+          languageCode,
+          language,
+        });
+      }),
+    );
+
+    return session;
   }
 }

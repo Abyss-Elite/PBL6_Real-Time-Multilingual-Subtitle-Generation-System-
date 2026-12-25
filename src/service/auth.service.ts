@@ -145,8 +145,10 @@ export async function verifyUserEmail(token: string): Promise<void> {
   const user = await userRepository.findOne({ where: { id: userId } });
   if (!user) throw new Error("INVALID_VERIFICATION_TOKEN");
 
-  user.emailVerifiedAt = new Date();
-  await userRepository.save(user);
+  if (!user.emailVerifiedAt) {
+    user.emailVerifiedAt = new Date();
+    await userRepository.save(user);
+  }
 }
 
 export async function getUserById(userId: string) {

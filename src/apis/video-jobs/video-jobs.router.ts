@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -13,6 +13,7 @@ import { SubtitleSession, SubtitleSessionStatus } from "../../entities/subtitle-
 import { SessionTargetLanguage } from "../../entities/session-target-language.entity";
 import { Language } from "../../entities/language.entity";
 import { getPcmWavDurationMs, normalizeToPcmWav } from "../../service/audio-normalizer.service";
+import { dispatchStoredPcmJob, isPcmChunkDispatchConfigured } from "../../service/be1-pcm-chunk-dispatch.service";
 
 const router = Router();
 const maxBytes = Number(process.env.MEDIA_MAX_UPLOAD_BYTES || 50 * 1024 * 1024);
@@ -32,7 +33,7 @@ router.post("/", authenticate, (req, res, next) => {
     const body = req.body;
     if (!Buffer.isBuffer(body) || !body.length) return fail(res, 400, "Video file is empty.");
     if (body.length > maxBytes) return fail(res, 413, "Video exceeds the configured upload size limit.");
-    if (!process.env.BE1_AUDIO_FILE_URL) return fail(res, 503, "Audio processing is not configured. Set BE1_AUDIO_FILE_URL before uploading.");
+    if (!isPcmChunkDispatchConfigured()) return fail(res, 503, "Configure BE1_AUDIO_CHUNK_URL or BE1_BASE_URL, plus BE1_INTERNAL_API_KEY, before uploading.");
     let filename = String(req.header("x-file-name") || "video");
     try { filename = decodeURIComponent(filename); } catch { /* keep the raw name */ }
     filename = path.basename(filename).slice(0, 512);
@@ -43,8 +44,8 @@ router.post("/", authenticate, (req, res, next) => {
     const sourceCode = autoDetect ? null : req.header("x-source-language")?.toLowerCase() || null;
     const targets = [...new Set(String(req.header("x-target-languages") || "").split(",").map((code) => code.trim().toLowerCase()).filter(Boolean))];
     if (!targets.length || targets.length > 20 || (!autoDetect && !sourceCode) || targets.includes(sourceCode || "")) return fail(res, 400, "Choose a valid source and one to twenty different target languages.");
-    const durationMs = Number(req.header("x-duration-ms"));
-    if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > 7_200_000) return fail(res, 400, "Video duration must be between 1 ms and 2 hours.");
+    const reportedDurationMs = Number(req.header("x-duration-ms"));
+    if (Number.isFinite(reportedDurationMs) && reportedDurationMs > 7_200_000) return fail(res, 413, "Video duration exceeds the 2 hour limit.");
     const codes = [...targets, ...(sourceCode ? [sourceCode] : [])];
     const supported = await AppDataSource.getRepository(Language).findBy(codes.map((code) => ({ code })));
     if (supported.length !== codes.length || supported.some((language) => !language.isActive)) return fail(res, 400, "One or more selected languages are unsupported.");
@@ -63,20 +64,15 @@ router.post("/", authenticate, (req, res, next) => {
     let created: { job: VideoJob; session: SubtitleSession } | null = null;
     try {
       created = await AppDataSource.transaction(async (manager) => {
-        const mediaFile = await manager.getRepository(MediaFile).save(manager.create(MediaFile, { ownerUserId: userId, mediaKind: "video", originalFileName: filename, storageKey, mimeType: mime, fileExtension: extension.slice(1), fileSizeBytes: String(body.length), durationMs: String(Math.round(durationMs)), checksumSha256: checksum, metadata: { extractedAudio: "pcm_s16le/16000/mono", extractedAudioDurationMs: audioDurationMs } }));
-        const session = await manager.getRepository(SubtitleSession).save(manager.create(SubtitleSession, { userId, sourceLanguageCode: sourceCode, autoDetectSourceLanguage: autoDetect, title: filename, status: SubtitleSessionStatus.ACTIVE, startedAt: new Date() }));
+        const mediaFile = await manager.getRepository(MediaFile).save(manager.create(MediaFile, { ownerUserId: userId, mediaKind: "video", originalFileName: filename, storageKey, mimeType: mime, fileExtension: extension.slice(1), fileSizeBytes: String(body.length), durationMs: String(Math.round(audioDurationMs)), checksumSha256: checksum, metadata: { extractedAudio: "pcm_s16le/16000/mono", extractedAudioDurationMs: audioDurationMs } }));
+        const session = await manager.getRepository(SubtitleSession).save(manager.create(SubtitleSession, { userId, sourceLanguageCode: sourceCode, autoDetectSourceLanguage: autoDetect, title: filename, status: SubtitleSessionStatus.CREATED }));
         await manager.getRepository(SessionTargetLanguage).save(targets.map((languageCode) => manager.create(SessionTargetLanguage, { sessionId: session.id, languageCode })));
-        const job = await manager.getRepository(VideoJob).save(manager.create(VideoJob, { userId, mediaFileId: mediaFile.id, subtitleSessionId: session.id, sourceLanguageCode: sourceCode, autoDetectSourceLanguage: autoDetect, targetLanguageCodes: targets, status: MediaJobStatus.PROCESSING, renderStatus: MediaJobStatus.QUEUED, startedAt: new Date() }));
+        const job = await manager.getRepository(VideoJob).save(manager.create(VideoJob, { userId, mediaFileId: mediaFile.id, subtitleSessionId: session.id, sourceLanguageCode: sourceCode, autoDetectSourceLanguage: autoDetect, targetLanguageCodes: targets, status: MediaJobStatus.QUEUED, renderStatus: MediaJobStatus.QUEUED }));
         return { job, session };
       });
 
-      const response = await fetch(process.env.BE1_AUDIO_FILE_URL!, {
-        method: "POST",
-        headers: { "content-type": "audio/wav", "x-audio-codec": "pcm_s16le", "x-audio-sample-rate": "16000", "x-audio-channels": "1", "x-audio-container": "wav", "x-media-kind": "video", "x-video-job-id": created.job.id, "x-session-id": created.session.id, "x-source-language": sourceCode || "auto", "x-target-languages": targets.join(","), "x-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/sessions/${created.session.id}/complete`, "x-failure-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/video-jobs/${created.job.id}/failed`, "x-progress-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/video-jobs/${created.job.id}/progress` },
-        body: new Uint8Array(wav), signal: AbortSignal.timeout(Number(process.env.BE1_REQUEST_TIMEOUT_MS || 30000)),
-      });
-      if (!response.ok) throw new Error(`BE1 rejected extracted audio (${response.status}).`);
-      return res.status(201).json({ success: true, data: { id: created.job.id, status: created.job.status, progressPercent: created.job.progressPercent, sessionId: created.session.id, fileName: filename, durationMs: Math.round(durationMs), sourceLanguageCode: sourceCode, targetLanguageCodes: targets } });
+      void dispatchStoredPcmJob({ jobId: created.job.id, sessionId: created.session.id, mediaKind: "video", wav, sourceLanguageCode: sourceCode, targetLanguageCodes: targets });
+      return res.status(201).json({ success: true, data: { id: created.job.id, status: MediaJobStatus.QUEUED, progressPercent: 0, sessionId: created.session.id, fileName: filename, durationMs: Math.round(audioDurationMs), sourceLanguageCode: sourceCode, targetLanguageCodes: targets, mediaKind: "video" } });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Video job dispatch failed.";
       if (created) {
@@ -96,7 +92,17 @@ router.post("/", authenticate, (req, res, next) => {
 router.get("/:id", authenticate, async (req, res) => {
   const job = await AppDataSource.getRepository(VideoJob).findOne({ where: { id: String(req.params.id), userId: (req as AuthenticatedRequest).user!.id }, relations: { mediaFile: true } });
   if (!job) return fail(res, 404, "Video job not found.");
-  return res.json({ success: true, data: { ...job, fileName: job.mediaFile.originalFileName, durationMs: job.mediaFile.durationMs } });
+  return res.json({ success: true, data: { ...job, fileName: job.mediaFile.originalFileName, durationMs: job.mediaFile.durationMs, mediaKind: "video" } });
+});
+
+router.get("/:id/media", authenticate, async (req, res) => {
+  const job = await AppDataSource.getRepository(VideoJob).findOne({ where: { id: String(req.params.id), userId: (req as AuthenticatedRequest).user!.id }, relations: { mediaFile: true } });
+  if (!job) return fail(res, 404, "Video job not found.");
+  const media = job.mediaFile;
+  if (!path.resolve(media.storageKey).startsWith(`${storageRoot}${path.sep}`)) return fail(res, 404, "Video file not found.");
+  res.setHeader("content-type", media.mimeType);
+  res.setHeader("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(media.originalFileName)}`);
+  await pipeline(createReadStream(media.storageKey), res).catch(() => { if (!res.headersSent) fail(res, 404, "Video file not found."); });
 });
 
 router.get("/:id/result", authenticate, async (req, res) => {
@@ -105,6 +111,33 @@ router.get("/:id/result", authenticate, async (req, res) => {
   if (!job.subtitleSessionId) return fail(res, 409, "Video job has no transcript session yet.");
   const session = await AppDataSource.getRepository(SubtitleSession).findOne({ where: { id: job.subtitleSessionId }, relations: { segments: { translations: true }, sourceLanguage: true } });
   return res.json({ success: true, data: { job, session } });
+});
+
+router.post("/:id/retry", authenticate, async (req, res) => {
+  const repository = AppDataSource.getRepository(VideoJob);
+  const job = await repository.findOne({ where: { id: String(req.params.id), userId: (req as AuthenticatedRequest).user!.id } });
+  if (!job) return fail(res, 404, "Video job not found.");
+  if (job.status !== MediaJobStatus.FAILED) return fail(res, 409, "Only failed video jobs can be retried.");
+  if (!job.subtitleSessionId) return fail(res, 409, "Video job has no subtitle session.");
+  if (!isPcmChunkDispatchConfigured()) return fail(res, 503, "BE1 audio chunk processing is not configured.");
+  const media = await AppDataSource.getRepository(MediaFile).findOneBy({ id: job.mediaFileId });
+  if (!media) return fail(res, 404, "Video file is unavailable.");
+  try {
+    const bytes = await (await import("node:fs/promises")).readFile(media.storageKey);
+    const wav = await normalizeToPcmWav(bytes, `.${media.fileExtension}`);
+    const session = await AppDataSource.transaction(async (manager) => {
+      const newSession = await manager.getRepository(SubtitleSession).save(manager.create(SubtitleSession, { userId: job.userId, sourceLanguageCode: job.sourceLanguageCode, autoDetectSourceLanguage: job.autoDetectSourceLanguage, title: media.originalFileName, status: SubtitleSessionStatus.CREATED }));
+      await manager.getRepository(SessionTargetLanguage).save(job.targetLanguageCodes.map((languageCode) => manager.create(SessionTargetLanguage, { sessionId: newSession.id, languageCode })));
+      job.subtitleSessionId = newSession.id;
+      job.status = MediaJobStatus.QUEUED; job.progressPercent = 0; job.retryCount += 1; job.errorCode = null; job.errorMessage = null; job.startedAt = null; job.completedAt = null;
+      await manager.getRepository(VideoJob).save(job);
+      return newSession;
+    });
+    void dispatchStoredPcmJob({ jobId: job.id, sessionId: session.id, mediaKind: "video", wav, sourceLanguageCode: job.sourceLanguageCode, targetLanguageCodes: job.targetLanguageCodes });
+    return res.json({ success: true, data: { ...job, sessionId: session.id, mediaKind: "video" } });
+  } catch (error) {
+    return fail(res, 422, error instanceof Error ? error.message : "Could not retry video job.");
+  }
 });
 
 export default router;

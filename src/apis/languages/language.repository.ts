@@ -5,14 +5,14 @@ export class LanguageRepository {
 
   async list() {
     return this.db.query(
-      "SELECT code, name FROM languages ORDER BY name ASC",
+      "SELECT code, name FROM languages WHERE \"isActive\" = true ORDER BY name ASC",
     ) as Promise<Array<{ code: string; name: string }>>;
   }
 
   async find(code: string) {
     const rows: Array<{ code: string; name: string }> =
       await this.db.query(
-        "SELECT code, name FROM languages WHERE code = $1",
+        "SELECT code, name FROM languages WHERE code = $1 AND \"isActive\" = true",
         [code],
       );
 
@@ -22,7 +22,7 @@ export class LanguageRepository {
   async existingCodes(codes: string[]): Promise<string[]> {
     const rows: Array<{ code: string }> =
       await this.db.query(
-        "SELECT code FROM languages WHERE code = ANY($1::text[])",
+        "SELECT code FROM languages WHERE code = ANY($1::text[]) AND \"isActive\" = true",
         [codes],
       );
 
@@ -34,7 +34,8 @@ export class LanguageRepository {
       await this.db.query(
         `SELECT language_code
          FROM user_default_target_languages
-         WHERE user_id = $1
+         JOIN languages ON languages.code = user_default_target_languages.language_code
+         WHERE user_id = $1 AND languages."isActive" = true
          ORDER BY language_code`,
         [userId],
       );

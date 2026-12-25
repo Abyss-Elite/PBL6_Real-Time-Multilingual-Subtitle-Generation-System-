@@ -36,6 +36,11 @@ export const internalSubtitlesSwagger = {
                 properties: {
                   segmentId: { type: "string" },
                   sequenceNumber: { type: "integer", minimum: 1 },
+                  sourceLanguageCode: {
+                    type: "string",
+                    description: "Detected source language. Required for auto-detect sessions when BE1 can identify it.",
+                    example: "vi",
+                  },
                   text: { type: "string" },
                   startMs: { type: "integer", minimum: 0 },
                   endMs: { type: "integer", minimum: 0 },

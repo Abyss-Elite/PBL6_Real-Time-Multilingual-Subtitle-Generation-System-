@@ -10,6 +10,7 @@ export const segmentCallbackSchema = z
   .object({
     segmentId: z.string().trim().min(1).max(128),
     sequenceNumber: z.number().int().min(1),
+    sourceLanguageCode: languageCodeSchema.nullable().optional(),
     text: z.string().trim().min(1),
     startMs: z.number().int().min(0),
     endMs: z.number().int().min(0),
@@ -24,6 +25,7 @@ export const segmentCallbackSchema = z
           })
           .strict(),
       )
+      .min(1)
       .max(20),
   })
   .strict()

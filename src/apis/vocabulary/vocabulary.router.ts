@@ -9,6 +9,19 @@ import { TranscriptSegment } from "../../entities/transcript-segment.entity";
 
 const router = Router();
 const repository = () => AppDataSource.getRepository(VocabularyEntry);
+
+class VocabularyProviderError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+    readonly providerCode: string,
+    readonly retryAfterSeconds: number | null = null,
+  ) {
+    super(message);
+    this.name = "VocabularyProviderError";
+  }
+}
+
 const analyzeSchema = z.object({
   term: z.string().trim().min(1).max(255),
   context: z.string().trim().max(4000).optional().default(""),
@@ -16,6 +29,17 @@ const analyzeSchema = z.object({
   targetLanguageCode: z.string().trim().min(2).max(10),
   sessionId: z.string().uuid().optional(),
   segmentId: z.string().regex(/^\d+$/).optional(),
+}).strict();
+const saveSchema = analyzeSchema.extend({
+  analysis: z.object({
+    translation: z.string().trim().min(1).max(2000),
+    definition: z.string().trim().min(1).max(4000),
+    partOfSpeech: z.string().nullable(),
+    pronunciation: z.string().nullable(),
+    exampleSentence: z.string().nullable(),
+    collocations: z.array(z.string()).max(5),
+    relatedWords: z.array(z.string()).max(5),
+  }).strict(),
 }).strict();
 
 router.use(authenticate);
@@ -44,31 +68,62 @@ router.post("/analyze", async (req, res) => {
     }
 
     const analysis = await analyzeWithExternalApi({ term: data.term, context: data.context, sourceLanguage: source.name, targetLanguage: target.name });
-    const userId = (req as AuthenticatedRequest).user!.id;
-    const entries = repository();
-    let entry = await entries.findOne({ where: { userId, term: data.term, sourceLanguageCode: data.sourceLanguageCode, targetLanguageCode: data.targetLanguageCode } });
-    if (!entry) entry = entries.create({ userId, term: data.term });
-    Object.assign(entry, {
-      sourceLanguageCode: data.sourceLanguageCode,
-      targetLanguageCode: data.targetLanguageCode,
-      sourceContext: data.context || null,
-      translation: analysis.translation,
-      definition: analysis.definition,
-      partOfSpeech: analysis.partOfSpeech,
-      pronunciation: analysis.pronunciation,
-      exampleSentence: analysis.exampleSentence,
-      collocations: analysis.collocations,
-      relatedWords: analysis.relatedWords,
-      sessionId,
-      segmentId,
-    });
-    const saved = await entries.save(entry);
-    return res.status(200).json({ success: true, data: await entries.findOne({ where: { id: saved.id }, relations: { sourceLanguage: true, targetLanguage: true } }) });
+    return res.status(200).json({ success: true, data: analysis });
   } catch (error) {
-    console.error("Vocabulary analysis failed:", error);
+    if (error instanceof VocabularyProviderError) {
+      console.warn("Vocabulary provider request failed", {
+        status: error.statusCode,
+        code: error.providerCode,
+      });
+      if (error.retryAfterSeconds !== null) res.setHeader("Retry-After", String(error.retryAfterSeconds));
+      return res.status(error.statusCode).json({
+        success: false,
+        code: error.providerCode,
+        retryAfterSeconds: error.retryAfterSeconds,
+        message: error.message,
+      });
+    }
+    console.error("Vocabulary analysis failed:", error instanceof Error ? error.message : "Unknown error");
     const message = error instanceof Error ? error.message : "External vocabulary analysis failed.";
     return res.status(message.includes("not configured") ? 503 : 502).json({ success: false, message });
   }
+});
+
+router.post("/", async (req, res) => {
+  const parsed = saveSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, message: "Invalid vocabulary entry.", errors: parsed.error.issues });
+  const data = parsed.data;
+  const userId = (req as AuthenticatedRequest).user!.id;
+  if (data.sourceLanguageCode.toLowerCase() === data.targetLanguageCode.toLowerCase()) return res.status(400).json({ success: false, message: "Source and target languages must be different." });
+  if (data.sessionId) {
+    const session = await AppDataSource.getRepository(SubtitleSession).findOneBy({ id: data.sessionId, userId });
+    if (!session) return res.status(404).json({ success: false, message: "Transcript session not found." });
+  }
+  let sessionId = data.sessionId ?? null;
+  if (data.segmentId) {
+    const segment = await AppDataSource.getRepository(TranscriptSegment).findOne({ where: { id: data.segmentId }, relations: { session: true } });
+    if (!segment || segment.session.userId !== userId || (sessionId && segment.sessionId !== sessionId)) return res.status(404).json({ success: false, message: "Transcript segment not found." });
+    sessionId = segment.sessionId;
+  }
+  const entries = repository();
+  let entry = await entries.findOne({ where: { userId, term: data.term, sourceLanguageCode: data.sourceLanguageCode, targetLanguageCode: data.targetLanguageCode } });
+  if (!entry) entry = entries.create({ userId, term: data.term });
+  Object.assign(entry, {
+    sourceLanguageCode: data.sourceLanguageCode,
+    targetLanguageCode: data.targetLanguageCode,
+    sourceContext: data.context || null,
+    translation: data.analysis.translation,
+    definition: data.analysis.definition,
+    partOfSpeech: data.analysis.partOfSpeech,
+    pronunciation: data.analysis.pronunciation,
+    exampleSentence: data.analysis.exampleSentence,
+    collocations: data.analysis.collocations,
+    relatedWords: data.analysis.relatedWords,
+    sessionId,
+    segmentId: data.segmentId ?? null,
+  });
+  const saved = await entries.save(entry);
+  return res.status(200).json({ success: true, data: await entries.findOne({ where: { id: saved.id }, relations: { sourceLanguage: true, targetLanguage: true } }) });
 });
 
 router.get("/", async (req, res) => {
@@ -85,11 +140,11 @@ router.get("/", async (req, res) => {
 });
 
 router.patch("/:id", async (req, res) => {
-  const notes = z.string().trim().max(4000).nullable().safeParse(req.body?.notes);
-  if (!notes.success) return res.status(400).json({ success: false, message: "Notes must be text up to 4000 characters or null." });
+  const isMastered = z.boolean().safeParse(req.body?.isMastered);
+  if (!isMastered.success) return res.status(400).json({ success: false, message: "isMastered must be a boolean." });
   const entry = await repository().findOneBy({ id: String(req.params.id), userId: (req as AuthenticatedRequest).user!.id });
   if (!entry) return res.status(404).json({ success: false, message: "Vocabulary entry not found." });
-  entry.notes = notes.data;
+  entry.isMastered = isMastered.data;
   return res.json({ success: true, data: await repository().save(entry) });
 });
 
@@ -120,7 +175,36 @@ async function analyzeWithExternalApi(input: AnalysisInput): Promise<AnalysisOut
     }),
     signal: AbortSignal.timeout(Number(process.env.VOCABULARY_API_TIMEOUT_MS || 30000)),
   });
-  if (!response.ok) throw new Error(`Vocabulary API returned HTTP ${response.status}.`);
+  if (!response.ok) {
+    const rawBody = await response.text().catch(() => "");
+    let providerMessage = "";
+    let providerCode = "";
+    try {
+      const body = JSON.parse(rawBody) as { error?: { message?: string; code?: string; type?: string }; message?: string };
+      providerMessage = body.error?.message || body.message || "";
+      providerCode = body.error?.code || body.error?.type || "";
+    } catch { /* The provider may return plain text or an HTML error page. */ }
+    if (response.status === 429) {
+      const details = `${providerCode} ${providerMessage}`.toLowerCase();
+      const quotaExceeded = details.includes("quota") || details.includes("billing") || details.includes("insufficient") || details.includes("exceeded your current");
+      const retryAfterSeconds = parseRetryAfter(response.headers.get("retry-after"));
+      throw new VocabularyProviderError(
+        quotaExceeded
+          ? "Dịch vụ AI đã hết hạn mức hoặc chưa bật thanh toán. Kiểm tra hạn mức và cấu hình API key của provider."
+          : retryAfterSeconds
+            ? `Dịch vụ AI đang giới hạn số lượt gọi. Thử lại sau ${retryAfterSeconds} giây.`
+            : "Dịch vụ AI đang giới hạn số lượt gọi. Chờ một lúc rồi thử lại.",
+        429,
+        quotaExceeded ? "provider_quota_exceeded" : "provider_rate_limited",
+        retryAfterSeconds,
+      );
+    }
+    throw new VocabularyProviderError(
+      `Dịch vụ AI từ chối yêu cầu (HTTP ${response.status}).${providerMessage ? ` ${providerMessage.slice(0, 300)}` : ""}`,
+      502,
+      providerCode || "provider_request_failed",
+    );
+  }
   const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const content = payload.choices?.[0]?.message?.content;
   if (!content) throw new Error("Vocabulary API returned an empty analysis.");
@@ -132,6 +216,15 @@ async function analyzeWithExternalApi(input: AnalysisInput): Promise<AnalysisOut
   if (!translation || !definition) throw new Error("Vocabulary API response is missing translation or definition.");
   const optional = (key: string) => typeof decoded[key] === "string" && decoded[key] ? String(decoded[key]).slice(0, 500) : null;
   return { translation: translation.slice(0, 2000), definition: definition.slice(0, 4000), partOfSpeech: optional("partOfSpeech"), pronunciation: optional("pronunciation"), exampleSentence: optional("exampleSentence"), collocations: array("collocations"), relatedWords: array("relatedWords") };
+}
+
+function parseRetryAfter(value: string | null): number | null {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+  const timestamp = Date.parse(value);
+  if (Number.isNaN(timestamp)) return null;
+  return Math.max(0, Math.ceil((timestamp - Date.now()) / 1000));
 }
 
 export default router;

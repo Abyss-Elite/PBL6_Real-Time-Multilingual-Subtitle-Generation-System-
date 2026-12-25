@@ -7,6 +7,8 @@ import {
 } from "../../entities/subtitle-session.entity";
 import { SessionTargetLanguage } from "../../entities/session-target-language.entity";
 import { TranscriptSegment } from "../../entities/transcript-segment.entity";
+import { AudioJob } from "../../entities/audio-job.entity";
+import { VideoJob } from "../../entities/video-job.entity";
 import type { SegmentCallbackDto } from "./internal-subtitles.schema";
 import { InternalSubtitleError } from "./internal-subtitles.errors";
 import {
@@ -49,10 +51,16 @@ export class InternalSubtitlesRepository {
         );
 
         const sessionRepository = manager.getRepository(SubtitleSession);
+        const lockedSessions = await manager.query(
+          `SELECT id FROM subtitle_sessions WHERE id = $1 FOR UPDATE`,
+          [sessionId],
+        );
+        if (!lockedSessions.length) {
+          throw new InternalSubtitleError(404, "Subtitle session not found");
+        }
         const session = await sessionRepository.findOne({
           where: { id: sessionId },
           relations: { roomParticipant: true },
-          lock: { mode: "pessimistic_write" },
         });
 
         if (!session) {
@@ -92,7 +100,10 @@ export class InternalSubtitlesRepository {
           }
 
           return {
-            segment: this.toPersistedSegment(current),
+            segment: this.toPersistedSegment(
+              current,
+              session.sourceLanguageCode ?? undefined,
+            ),
             duplicate: true,
           };
         }
@@ -104,6 +115,37 @@ export class InternalSubtitlesRepository {
           throw new InternalSubtitleError(
             409,
             "Session cannot receive subtitle segments in its current state",
+          );
+        }
+
+        const detectedSourceCode = dto.sourceLanguageCode?.toLowerCase();
+        if (
+          session.autoDetectSourceLanguage &&
+          !session.sourceLanguageCode &&
+          detectedSourceCode
+        ) {
+          const detectedLanguage = await manager
+            .getRepository(Language)
+            .findOneBy({ code: detectedSourceCode });
+          if (!detectedLanguage || !detectedLanguage.isActive) {
+            throw new InternalSubtitleError(
+              400,
+              `Unsupported detected source language: ${detectedSourceCode}`,
+            );
+          }
+
+          await sessionRepository.update(
+            { id: sessionId },
+            { sourceLanguageCode: detectedSourceCode },
+          );
+          session.sourceLanguageCode = detectedSourceCode;
+          await manager.getRepository(AudioJob).update(
+            { subtitleSessionId: sessionId },
+            { sourceLanguageCode: detectedSourceCode },
+          );
+          await manager.getRepository(VideoJob).update(
+            { subtitleSessionId: sessionId },
+            { sourceLanguageCode: detectedSourceCode },
           );
         }
 
@@ -158,18 +200,6 @@ export class InternalSubtitlesRepository {
             },
             duplicate: false,
           };
-        }
-
-        const latest = await segmentRepository.findOne({
-          where: { sessionId },
-          order: { sequenceNumber: "DESC" },
-        });
-        const expectedSequence = (latest?.sequenceNumber ?? 0) + 1;
-        if (dto.sequenceNumber !== expectedSequence) {
-          throw new InternalSubtitleError(
-            409,
-            `Expected sequence number ${expectedSequence}`,
-          );
         }
 
         const saved = await segmentRepository.save(
@@ -260,10 +290,16 @@ export class InternalSubtitlesRepository {
       );
 
       const repository = manager.getRepository(SubtitleSession);
+      const lockedSessions = await manager.query(
+        `SELECT id FROM subtitle_sessions WHERE id = $1 FOR UPDATE`,
+        [sessionId],
+      );
+      if (!lockedSessions.length) {
+        throw new InternalSubtitleError(404, "Subtitle session not found");
+      }
       const session = await repository.findOne({
         where: { id: sessionId },
         relations: { room: true },
-        lock: { mode: "pessimistic_write" },
       });
 
       if (!session) {
@@ -348,7 +384,10 @@ export class InternalSubtitlesRepository {
     );
   }
 
-  private toPersistedSegment(segment: TranscriptSegment): PersistedSegment {
+  private toPersistedSegment(
+    segment: TranscriptSegment,
+    sourceLanguageCode?: string,
+  ): PersistedSegment {
     return {
       id: segment.id,
       sequenceNumber: segment.sequenceNumber,
@@ -356,6 +395,7 @@ export class InternalSubtitlesRepository {
       startMs: segment.startMs,
       endMs: segment.endMs,
       confidence: segment.confidence,
+      sourceLanguageCode,
       translations: (segment.translations ?? []).map((translation) => ({
         targetLanguageCode: translation.targetLanguageCode,
         translatedText: translation.translatedText,

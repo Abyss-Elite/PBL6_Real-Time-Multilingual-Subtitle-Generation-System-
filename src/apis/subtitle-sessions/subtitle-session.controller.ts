@@ -132,7 +132,8 @@ export class SubtitleSessionController {
     let disconnected = false;
     let replaying = true;
     let completionSent = false;
-    let lastSentSequence = 0;
+    let resumeAfterSequence = 0;
+    const sentSequences = new Set<number>();
     const pending: SubtitleEvent[] = [];
 
     const cleanup = () => {
@@ -149,7 +150,7 @@ export class SubtitleSessionController {
       const cursor = segmentQuerySchema.parse({
         afterSequence: headerCursor ?? req.query.afterSequence,
       }).afterSequence;
-      lastSentSequence = cursor;
+      resumeAfterSequence = cursor;
 
       await this.service.getById(id, req.user?.id);
 
@@ -176,10 +177,14 @@ export class SubtitleSessionController {
       };
 
       const sendSubtitle = (data: PublishedSubtitle) => {
-        if (disconnected || data.sequenceNumber <= lastSentSequence) {
+        if (
+          disconnected ||
+          data.sequenceNumber <= resumeAfterSequence ||
+          sentSequences.has(data.sequenceNumber)
+        ) {
           return;
         }
-        lastSentSequence = data.sequenceNumber;
+        sentSequences.add(data.sequenceNumber);
         res.write(
           `id: ${data.sequenceNumber}\nevent: subtitle\ndata: ${JSON.stringify(data)}\n\n`,
         );

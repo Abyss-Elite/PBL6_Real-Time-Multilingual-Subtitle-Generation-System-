@@ -57,7 +57,7 @@ export class SubtitleSession {
   @JoinColumn({ name: "user_id" })
   user!: User | null;
 
-  @Column({ type: "varchar", length: 10, nullable: true })
+  @Column({ name: "source_language_code", type: "varchar", length: 10, nullable: true })
   sourceLanguageCode!: string | null;
 
   @ManyToOne(() => Language, (language) => language.sourceSessions, {

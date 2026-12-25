@@ -12,6 +12,7 @@ import { SubtitleSession, SubtitleSessionStatus } from "../../entities/subtitle-
 import { Language } from "../../entities/language.entity";
 import { SessionTargetLanguage } from "../../entities/session-target-language.entity";
 import { getPcmWavDurationMs, normalizeToPcmWav } from "../../service/audio-normalizer.service";
+import { cancelPcmChunkDispatch, dispatchStoredPcmJob, isPcmChunkDispatchConfigured } from "../../service/be1-pcm-chunk-dispatch.service";
 
 const router = Router();
 const maxBytes = Number(process.env.MEDIA_MAX_UPLOAD_BYTES || 50 * 1024 * 1024);
@@ -27,7 +28,7 @@ function asUser(req: Request): AuthenticatedRequest {
 }
 
 router.post("/", authenticate, (req, res, next) => {
-  const contentType = String(req.headers["content-type"] || "").split(";")[0].toLowerCase();
+  const contentType = normalizeAudioMime(String(req.headers["content-type"] || "").split(";")[0].toLowerCase());
   if (!supportedHasMime(contentType)) return fail(res, 415, "Unsupported audio MIME type.");
   expressRaw(req, res, next);
 }, async (req, res) => {
@@ -35,13 +36,13 @@ router.post("/", authenticate, (req, res, next) => {
     const body = req.body;
     if (!Buffer.isBuffer(body) || body.length === 0) return fail(res, 400, "Audio file is empty.");
     if (body.length > maxBytes) return fail(res, 413, `Audio file exceeds the ${Math.floor(maxBytes / 1024 / 1024)} MB limit.`);
-    if (!process.env.BE1_AUDIO_FILE_URL) return fail(res, 503, "Audio processing is not configured. Set BE1_AUDIO_FILE_URL before uploading.");
+    if (!isPcmChunkDispatchConfigured()) return fail(res, 503, "Configure BE1_AUDIO_CHUNK_URL or BE1_BASE_URL, plus BE1_INTERNAL_API_KEY, before uploading.");
 
     let filename = String(req.header("x-file-name") || "audio");
     try { filename = decodeURIComponent(filename); } catch { /* retain the plain filename */ }
     filename = filename.slice(0, 512);
     const extension = path.extname(filename).toLowerCase();
-    const mimeType = String(req.headers["content-type"] || "").split(";")[0].toLowerCase();
+    const mimeType = normalizeAudioMime(String(req.headers["content-type"] || "").split(";")[0].toLowerCase());
     if (!supported.has(extension) || supported.get(extension) !== mimeType) return fail(res, 415, "Supported matching formats are WAV, MP3, M4A and FLAC.");
 
     const autoDetect = req.header("x-auto-detect") !== "false";
@@ -49,9 +50,6 @@ router.post("/", authenticate, (req, res, next) => {
     const targets = [...new Set(String(req.header("x-target-languages") || "").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean))];
     if (!targets.length || targets.length > 20 || targets.includes(sourceCode || "")) return fail(res, 400, "Choose one to twenty target languages different from the source.");
     if (!autoDetect && !sourceCode) return fail(res, 400, "Choose a source language or enable automatic detection.");
-    const reportedDurationMs = Number(req.header("x-duration-ms"));
-    if (!Number.isFinite(reportedDurationMs) || reportedDurationMs <= 0) return fail(res, 400, "Audio duration is required.");
-    if (reportedDurationMs > 7_200_000) return fail(res, 413, "Audio duration exceeds the 2 hour limit.");
     if (!matchesAudioSignature(extension, body)) return fail(res, 415, "The uploaded content does not match its audio file extension.");
 
     let normalizedWav: Buffer;
@@ -93,52 +91,8 @@ router.post("/", authenticate, (req, res, next) => {
         return { job, session };
       });
 
-      const be1Url = process.env.BE1_AUDIO_FILE_URL;
-      if (be1Url) {
-        created.job.status = MediaJobStatus.PROCESSING;
-        created.job.startedAt = new Date();
-        created.session.status = SubtitleSessionStatus.ACTIVE;
-        created.session.startedAt = created.job.startedAt;
-        await AppDataSource.transaction(async (manager) => {
-          await manager.getRepository(AudioJob).save(created.job);
-          await manager.getRepository(SubtitleSession).save(created.session);
-        });
-        try {
-          const response = await fetch(be1Url, {
-            method: "POST",
-            headers: {
-            "content-type": "audio/wav",
-            "x-audio-codec": "pcm_s16le",
-            "x-audio-sample-rate": "16000",
-            "x-audio-channels": "1",
-            "x-audio-container": "wav",
-            "x-media-kind": "audio",
-              "x-audio-job-id": created.job.id,
-              "x-session-id": created.session.id,
-              "x-source-language": sourceCode || "auto",
-              "x-target-languages": targets.join(","),
-              "x-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/sessions/${created.session.id}/complete`,
-              "x-failure-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/audio-jobs/${created.job.id}/failed`,
-              "x-progress-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/audio-jobs/${created.job.id}/progress`,
-            },
-            body: new Uint8Array(normalizedWav),
-            signal: AbortSignal.timeout(Number(process.env.BE1_REQUEST_TIMEOUT_MS || 30000)),
-          });
-          if (!response.ok) throw new Error(`BE1 rejected audio (${response.status}).`);
-        } catch (error) {
-          created.job.status = MediaJobStatus.FAILED;
-          created.job.errorCode = "be1_dispatch_failed";
-          created.job.errorMessage = error instanceof Error ? error.message : "Unable to send audio to BE1.";
-          created.session.status = SubtitleSessionStatus.FAILED;
-          created.session.endedAt = new Date();
-          await AppDataSource.transaction(async (manager) => {
-            await manager.getRepository(AudioJob).save(created.job);
-            await manager.getRepository(SubtitleSession).save(created.session);
-          });
-        }
-      }
-
-      return res.status(201).json({ success: true, data: { id: created.job.id, status: created.job.status, progressPercent: created.job.progressPercent, sessionId: created.session.id, sourceLanguageCode: sourceCode, targetLanguageCodes: targets, fileName: path.basename(filename), durationMs: Math.round(durationMs), createdAt: created.job.createdAt } });
+      void dispatchStoredPcmJob({ jobId: created.job.id, sessionId: created.session.id, mediaKind: "audio", wav: normalizedWav, sourceLanguageCode: sourceCode, targetLanguageCodes: targets });
+      return res.status(201).json({ success: true, data: { id: created.job.id, status: MediaJobStatus.QUEUED, progressPercent: 0, sessionId: created.session.id, sourceLanguageCode: sourceCode, targetLanguageCodes: targets, fileName: path.basename(filename), durationMs: Math.round(durationMs), mediaKind: "audio", createdAt: created.job.createdAt } });
     } catch (error) {
       await unlink(storageKey).catch(() => undefined);
       throw error;
@@ -181,17 +135,20 @@ router.post("/:id/retry", authenticate, async (req, res) => {
   if (job.status !== MediaJobStatus.FAILED) return fail(res, 409, "Only failed jobs can be retried.");
   const media = await AppDataSource.getRepository(MediaFile).findOneBy({ id: job.mediaFileId });
   if (!media) return fail(res, 404, "Audio file is unavailable.");
-  const be1Url = process.env.BE1_AUDIO_FILE_URL;
-  if (!be1Url) return fail(res, 503, "BE1 audio processing is not configured.");
+  if (!isPcmChunkDispatchConfigured()) return fail(res, 503, "BE1 audio chunk processing is not configured.");
   try {
-    job.status = MediaJobStatus.PROCESSING; job.progressPercent = 0; job.retryCount += 1; job.errorCode = null; job.errorMessage = null; job.startedAt = new Date(); job.completedAt = null;
-    await repository.save(job);
-    if (job.subtitleSessionId) await AppDataSource.getRepository(SubtitleSession).update({ id: job.subtitleSessionId }, { status: SubtitleSessionStatus.ACTIVE, startedAt: job.startedAt, endedAt: null });
     const bytes = await (await import("node:fs/promises")).readFile(media.storageKey);
     const wav = await normalizeToPcmWav(bytes, `.${media.fileExtension}`);
-    const response = await fetch(be1Url, { method: "POST", headers: { "content-type": "audio/wav", "x-audio-codec": "pcm_s16le", "x-audio-sample-rate": "16000", "x-audio-channels": "1", "x-audio-container": "wav", "x-media-kind": "audio", "x-audio-job-id": job.id, "x-session-id": job.subtitleSessionId || "", "x-source-language": job.sourceLanguageCode || "auto", "x-target-languages": job.targetLanguageCodes.join(","), "x-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/sessions/${job.subtitleSessionId}/complete`, "x-failure-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/audio-jobs/${job.id}/failed`, "x-progress-callback-url": `${process.env.BE2_PUBLIC_URL || "http://localhost:4000"}/api/internal/audio-jobs/${job.id}/progress` }, body: new Uint8Array(wav), signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error(`BE1 rejected audio (${response.status}).`);
-    return res.json({ success: true, data: job });
+    const session = await AppDataSource.transaction(async (manager) => {
+      const newSession = await manager.getRepository(SubtitleSession).save(manager.create(SubtitleSession, { userId: job.userId, sourceLanguageCode: job.sourceLanguageCode, autoDetectSourceLanguage: job.autoDetectSourceLanguage, title: media.originalFileName, status: SubtitleSessionStatus.CREATED }));
+      await manager.getRepository(SessionTargetLanguage).save(job.targetLanguageCodes.map((languageCode) => manager.create(SessionTargetLanguage, { sessionId: newSession.id, languageCode })));
+      job.subtitleSessionId = newSession.id;
+      job.status = MediaJobStatus.QUEUED; job.progressPercent = 0; job.retryCount += 1; job.errorCode = null; job.errorMessage = null; job.startedAt = null; job.completedAt = null;
+      await manager.getRepository(AudioJob).save(job);
+      return newSession;
+    });
+    void dispatchStoredPcmJob({ jobId: job.id, sessionId: session.id, mediaKind: "audio", wav, sourceLanguageCode: job.sourceLanguageCode, targetLanguageCodes: job.targetLanguageCodes });
+    return res.json({ success: true, data: { ...job, sessionId: session.id, mediaKind: "audio" } });
   } catch (error) {
     job.status = MediaJobStatus.FAILED; job.errorCode = "be1_dispatch_failed"; job.errorMessage = error instanceof Error ? error.message : "Retry failed."; job.completedAt = new Date(); await repository.save(job);
     if (job.subtitleSessionId) await AppDataSource.getRepository(SubtitleSession).update({ id: job.subtitleSessionId }, { status: SubtitleSessionStatus.FAILED, endedAt: new Date() });
@@ -204,18 +161,19 @@ router.post("/:id/cancel", authenticate, async (req, res) => {
   const job = await repository.findOne({ where: { id: String(req.params.id), userId: asUser(req).user!.id } });
   if (!job) return fail(res, 404, "Audio job not found.");
   if (![MediaJobStatus.QUEUED, MediaJobStatus.UPLOADING, MediaJobStatus.PROCESSING].includes(job.status)) return fail(res, 409, "This audio job can no longer be cancelled.");
-  if (job.status === MediaJobStatus.PROCESSING) {
-    const cancelUrl = process.env.BE1_AUDIO_CANCEL_URL;
-    if (!cancelUrl) return fail(res, 503, "BE1 does not expose an audio cancellation endpoint.");
-    try {
-      const response = await fetch(cancelUrl, { method: "POST", headers: { "content-type": "application/json", "x-audio-job-id": job.id }, body: JSON.stringify({ jobId: job.id }), signal: AbortSignal.timeout(10000) });
-      if (!response.ok) return fail(res, 502, "BE1 could not cancel this job.");
-    } catch { return fail(res, 502, "Could not reach BE1 to cancel this job."); }
-  }
+  cancelPcmChunkDispatch(job.id);
   job.status = MediaJobStatus.CANCELLED; job.completedAt = new Date(); await repository.save(job);
+  if (job.subtitleSessionId) await AppDataSource.getRepository(SubtitleSession).update({ id: job.subtitleSessionId }, { status: SubtitleSessionStatus.FAILED, endedAt: new Date() });
   return res.json({ success: true, data: job });
 });
 
+function normalizeAudioMime(mime: string) {
+  if (["audio/x-wav", "audio/wave", "audio/vnd.wave", "audio/wavelet"].includes(mime)) return "audio/wav";
+  if (mime === "audio/x-flac") return "audio/flac";
+  if (mime === "audio/mp3") return "audio/mpeg";
+  if (["audio/x-m4a", "audio/m4a"].includes(mime)) return "audio/mp4";
+  return mime;
+}
 function supportedHasMime(mime: string) { return [...supported.values()].includes(mime); }
 function matchesAudioSignature(extension: string, bytes: Buffer) {
   if (extension === ".wav") return bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE";

@@ -41,6 +41,11 @@ export async function consumeAuthActionToken(
     return null;
   }
 
+  // Verification requests can be repeated by React Strict Mode, email link
+  // scanners, or a user reopening the link. Keep this purpose idempotent;
+  // reset-password tokens below remain strictly one-time use.
+  if (purpose === "verify_email") return record.userId;
+
   const deletion = await tokenRepository.delete({ tokenHash, purpose });
   return deletion.affected ? record.userId : null;
 }

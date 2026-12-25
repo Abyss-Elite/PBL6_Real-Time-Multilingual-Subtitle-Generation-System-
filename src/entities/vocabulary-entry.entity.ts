@@ -28,6 +28,7 @@ export class VocabularyEntry {
   @Column({ name: "segment_id", type: "bigint", nullable: true }) segmentId!: string | null;
   @ManyToOne(() => TranscriptSegment, { nullable: true, onDelete: "SET NULL" }) @JoinColumn({ name: "segment_id" }) segment!: TranscriptSegment | null;
   @Column({ type: "text", nullable: true }) notes!: string | null;
+  @Column({ name: "is_mastered", type: "boolean", default: false }) isMastered!: boolean;
   @CreateDateColumn({ name: "created_at", type: "timestamptz" }) createdAt!: Date;
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" }) updatedAt!: Date;
 }

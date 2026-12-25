@@ -24,10 +24,11 @@ export class SettingRepository {
   async findTargetLanguages(userId: string) {
     return AppDataSource.getRepository(
       UserDefaultTargetLanguage
-    ).find({
-      where: { userId },
-      order: { languageCode: "ASC" },
-    });
+    ).createQueryBuilder("target")
+      .innerJoin("target.language", "language", "language.isActive = true")
+      .where("target.userId = :userId", { userId })
+      .orderBy("target.languageCode", "ASC")
+      .getMany();
   }
 
   async findLanguageCodes(codes: string[]) {
@@ -38,6 +39,7 @@ export class SettingRepository {
     )
       .createQueryBuilder("language")
       .where("language.code IN (:...codes)", { codes })
+      .andWhere("language.isActive = true")
       .getMany();
 
     return languages.map((language) => language.code);

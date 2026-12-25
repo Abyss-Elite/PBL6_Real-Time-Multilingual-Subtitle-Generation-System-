@@ -132,7 +132,10 @@ export class TranslationRoomService {
       throw new TranslationRoomError(404, "Translation room not found");
     }
 
-    if (room.status !== TranslationRoomStatus.WAITING) {
+    if (
+      room.status !== TranslationRoomStatus.WAITING &&
+      room.status !== TranslationRoomStatus.ACTIVE
+    ) {
       throw new TranslationRoomError(
         409,
         "Room is no longer accepting participants",
@@ -150,7 +153,20 @@ export class TranslationRoomService {
       );
     }
 
-    await this.repository.join(data, userId);
+    try {
+      await this.repository.join(data, userId);
+    } catch (error) {
+      if (error instanceof Error && error.message === "ROOM_NOT_JOINABLE") {
+        throw new TranslationRoomError(
+          409,
+          "Room is no longer accepting participants",
+        );
+      }
+      if (error instanceof Error && error.message === "ROOM_NOT_FOUND") {
+        throw new TranslationRoomError(404, "Translation room not found");
+      }
+      throw error;
+    }
     return this.getById(room.id, userId);
   }
 
@@ -159,7 +175,10 @@ export class TranslationRoomService {
     if (!room) {
       throw new TranslationRoomError(404, "Translation room not found");
     }
-    if (room.status !== TranslationRoomStatus.WAITING) {
+    if (
+      room.status !== TranslationRoomStatus.WAITING &&
+      room.status !== TranslationRoomStatus.ACTIVE
+    ) {
       throw new TranslationRoomError(
         409,
         "Room is no longer accepting participants",
@@ -461,6 +480,10 @@ export class TranslationRoomService {
           languageCode: membership.sourceLanguageCode!,
           text,
           isOriginal,
+          translations: segment.translations.map((translation) => ({
+            targetLanguageCode: translation.targetLanguageCode,
+            translatedText: translation.translatedText,
+          })),
         };
       })
       .filter(

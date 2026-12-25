@@ -10,10 +10,10 @@ import { Language } from "./language.entity";
 
 @Entity("session_target_languages")
 export class SessionTargetLanguage {
-  @PrimaryColumn({ type: "uuid" })
+  @PrimaryColumn({ name: "session_id", type: "uuid" })
   sessionId!: string;
 
-  @PrimaryColumn({ type: "varchar", length: 10 })
+  @PrimaryColumn({ name: "language_code", type: "varchar", length: 10 })
   languageCode!: string;
 
   @ManyToOne(() => SubtitleSession, (session) => session.targetLanguages, {

@@ -160,6 +160,7 @@ export async function getTranscriptHistoryDetail(
       ? {
           code: session.sourceLanguage.code,
           name: session.sourceLanguage.name,
+          nativeName: session.sourceLanguage.nativeName,
         }
       : null,
 
@@ -167,6 +168,7 @@ export async function getTranscriptHistoryDetail(
       (target) => ({
         code: target.language.code,
         name: target.language.name,
+        nativeName: target.language.nativeName,
       }),
     ),
 
