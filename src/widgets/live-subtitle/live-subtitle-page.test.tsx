@@ -6,6 +6,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SettingsProvider } from "@/shared/settings/SettingsProvider";
 
 const {
   createSubtitleSession,
@@ -34,6 +35,13 @@ vi.mock(
     stopSubtitleSession,
   }),
 );
+
+vi.mock("@/entities/language/api/language.api", () => ({
+  getLanguages: vi.fn().mockResolvedValue([
+    { code: "vi", name: "Vietnamese" },
+    { code: "en", name: "English" },
+  ]),
+}));
 
 vi.mock("@/features/language-settings/ui/language-settings", () => ({
   default: ({
@@ -75,6 +83,7 @@ vi.mock("@/shared/audio/pcm-audio-capture", () => ({
 import LiveSubtitlePage from "./live-subtitle-page";
 
 describe("LiveSubtitlePage", () => {
+  const renderPage = () => render(<SettingsProvider><LiveSubtitlePage /></SettingsProvider>);
   beforeEach(() => {
     vi.useFakeTimers();
     process.env.NEXT_PUBLIC_ENABLE_MOCK_MODE = "true";
@@ -103,7 +112,8 @@ describe("LiveSubtitlePage", () => {
   });
 
   it("recovers from a missed completion event by checking backend status", async () => {
-    render(<LiveSubtitlePage />);
+    renderPage();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
     fireEvent.click(screen.getByRole("button", { name: "Set target language" }));
     await act(async () => {
@@ -148,7 +158,8 @@ describe("LiveSubtitlePage", () => {
       onError: vi.fn(),
     });
 
-    render(<LiveSubtitlePage />);
+    renderPage();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
     fireEvent.click(screen.getByRole("button", { name: "Set target language" }));
     await act(async () => {

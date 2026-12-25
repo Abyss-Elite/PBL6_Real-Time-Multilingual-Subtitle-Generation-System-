@@ -83,6 +83,8 @@ export default function SubtitleList({
 
               {onAnalyze && <button type="button" onClick={() => { const selected = window.getSelection()?.toString().trim(); onAnalyze(segment, selected || segment.text, sourceLanguageCode, segment.translations[0]?.languageCode || ""); }} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-indigo-100 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"><BookPlus size={13}/> {addLabel}</button>}
 
+              {onAnalyze && <button type="button" onClick={() => { const selected = window.getSelection()?.toString().trim(); onAnalyze(segment, selected || segment.text); }} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-indigo-100 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"><BookPlus size={13}/> Add to vocabulary notebook</button>}
+
               {showTranslated && segment.translations.map((translation) => (
                 <div
                   key={translation.languageCode}
