@@ -47,7 +47,7 @@ export const internalSubtitlesSwagger = {
                   },
                   translations: {
                     type: "array",
-                    minItems: 1,
+                    minItems: 0,
                     maxItems: 2,
                     items: {
                       type: "object",

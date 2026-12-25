@@ -56,7 +56,7 @@ export class SubtitleSessionController {
   create = async (req: AuthenticatedRequest, res: Response) => {
     try {
       const dto = createSubtitleSessionSchema.parse(req.body);
-      const session = await this.service.create(dto, req.user!.id);
+      const session = await this.service.create(dto, req.user?.id);
       const data = this.serializeSession(session);
 
       return res.status(201).json({ data });
@@ -68,7 +68,7 @@ export class SubtitleSessionController {
   getById = async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { id } = sessionIdSchema.parse(req.params);
-      const session = await this.service.getById(id, req.user!.id);
+      const session = await this.service.getById(id, req.user?.id);
       const data = this.serializeSession(session);
 
       return res.status(200).json({ data });
@@ -80,7 +80,7 @@ export class SubtitleSessionController {
   start = async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { id } = sessionIdSchema.parse(req.params);
-      const session = await this.service.start(id, req.user!.id);
+      const session = await this.service.start(id, req.user?.id);
       const data = this.serializeSession(session);
 
       return res.status(200).json({ data });
@@ -92,7 +92,7 @@ export class SubtitleSessionController {
   stop = async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { id } = sessionIdSchema.parse(req.params);
-      const session = await this.service.stop(id, req.user!.id);
+      const session = await this.service.stop(id, req.user?.id);
       const data = {
         ...this.serializeSession(session),
         completionPending: true,
@@ -113,7 +113,7 @@ export class SubtitleSessionController {
         id,
         afterSequence,
         limit,
-        req.user!.id,
+        req.user?.id,
       );
 
       return res.status(200).json({ data });
@@ -151,7 +151,7 @@ export class SubtitleSessionController {
       }).afterSequence;
       lastSentSequence = cursor;
 
-      await this.service.getById(id, req.user!.id);
+      await this.service.getById(id, req.user?.id);
 
       res.status(200);
       res.set({
@@ -230,7 +230,7 @@ export class SubtitleSessionController {
           id,
           afterSequence,
           100,
-          req.user!.id,
+          req.user?.id,
         );
         for (const segment of page) {
           sendSubtitle({
@@ -268,7 +268,7 @@ export class SubtitleSessionController {
       }
 
       if (!disconnected && !completionSent) {
-        const current = await this.service.getById(id, req.user!.id);
+        const current = await this.service.getById(id, req.user?.id);
         if (current.status === "completed") {
           sendCompletion({ sessionId: id, status: "COMPLETED" });
         }

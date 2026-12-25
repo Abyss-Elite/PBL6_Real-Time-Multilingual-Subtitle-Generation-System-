@@ -6,6 +6,7 @@ export interface AuthenticatedRequest extends Request {
   user?: {
     id: string;
     email: string;
+    role: "USER" | "ADMIN";
   };
 }
 
@@ -53,6 +54,7 @@ export function authenticate(
     req.user = {
       id: payload.sub,
       email: payload.email,
+      role: payload.role === "ADMIN" ? "ADMIN" : "USER",
     };
 
     next();
@@ -62,4 +64,32 @@ export function authenticate(
       message: "Access token is invalid or expired",
     });
   }
+}
+
+export function authenticateOptional(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  if (!req.headers.authorization) {
+    next();
+    return;
+  }
+  authenticate(req, res, next);
+}
+
+export function requireAdmin(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: "Access token is required" });
+    return;
+  }
+  if (req.user.role !== "ADMIN") {
+    res.status(403).json({ success: false, message: "Admin access is required" });
+    return;
+  }
+  next();
 }

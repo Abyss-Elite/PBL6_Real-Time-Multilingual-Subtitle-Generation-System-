@@ -9,6 +9,11 @@ import { SessionTargetLanguage } from "../../entities/session-target-language.en
 import { TranscriptSegment } from "../../entities/transcript-segment.entity";
 import type { SegmentCallbackDto } from "./internal-subtitles.schema";
 import { InternalSubtitleError } from "./internal-subtitles.errors";
+import {
+  TranslationRoom,
+  TranslationRoomStatus,
+} from "../../entities/translation-room.entity";
+import { randomUUID } from "node:crypto";
 
 type PersistedSegment = {
   id: string;
@@ -21,6 +26,11 @@ type PersistedSegment = {
     targetLanguageCode: string;
     translatedText: string;
   }>;
+  roomId?: string;
+  participantId?: string;
+  participantName?: string;
+  sourceLanguageCode?: string;
+  createdAt?: string;
 };
 
 export class InternalSubtitlesRepository {
@@ -41,6 +51,7 @@ export class InternalSubtitlesRepository {
         const sessionRepository = manager.getRepository(SubtitleSession);
         const session = await sessionRepository.findOne({
           where: { id: sessionId },
+          relations: { roomParticipant: true },
           lock: { mode: "pessimistic_write" },
         });
 
@@ -113,6 +124,42 @@ export class InternalSubtitlesRepository {
           );
         }
 
+        const configuredCodes = [...allowedLanguages];
+        const callbackCodes = dto.translations.map(
+          (translation) => translation.targetLanguageCode,
+        );
+        if (
+          configuredCodes.length !== callbackCodes.length ||
+          configuredCodes.some(
+            (code) => !callbackCodes.includes(code),
+          )
+        ) {
+          throw new InternalSubtitleError(
+            400,
+            "Callback translations must match the session target languages",
+          );
+        }
+
+        // Guest sessions only need an operational session row. Keep transcript
+        // content out of the history tables and publish it through the live stream.
+        if (!session.userId) {
+          return {
+            segment: {
+              id: randomUUID(),
+              sequenceNumber: dto.sequenceNumber,
+              text: dto.text,
+              startMs: dto.startMs,
+              endMs: dto.endMs,
+              confidence: dto.confidence,
+              translations: dto.translations.map((translation) => ({
+                targetLanguageCode: translation.targetLanguageCode,
+                translatedText: translation.translatedText,
+              })),
+            },
+            duplicate: false,
+          };
+        }
+
         const latest = await segmentRepository.findOne({
           where: { sessionId },
           order: { sequenceNumber: "DESC" },
@@ -135,6 +182,8 @@ export class InternalSubtitlesRepository {
             endMs: dto.endMs,
             confidence: dto.confidence,
             speakerLabel: dto.speakerLabel ?? null,
+            participantId: session.roomParticipantId ?? null,
+            participant: session.roomParticipant ?? null,
           }),
         );
 
@@ -180,6 +229,14 @@ export class InternalSubtitlesRepository {
               targetLanguageCode: translation.targetLanguageCode,
               translatedText: translation.translatedText,
             })),
+            roomId: session.roomId ?? undefined,
+            participantId:
+              session.roomParticipantId ?? undefined,
+            participantName:
+              session.roomParticipant?.displayName ?? undefined,
+            sourceLanguageCode:
+              session.sourceLanguageCode ?? undefined,
+            createdAt: saved.createdAt.toISOString(),
           },
           duplicate: false,
         };
@@ -191,7 +248,11 @@ export class InternalSubtitlesRepository {
 
   async completeSession(
     sessionId: string,
-  ): Promise<{ completed: boolean }> {
+  ): Promise<{
+    completed: boolean;
+    roomId?: string;
+    roomCompleted?: boolean;
+  }> {
     return AppDataSource.transaction(async (manager) => {
       await manager.query(
         "SELECT pg_advisory_xact_lock(hashtext($1))",
@@ -201,6 +262,7 @@ export class InternalSubtitlesRepository {
       const repository = manager.getRepository(SubtitleSession);
       const session = await repository.findOne({
         where: { id: sessionId },
+        relations: { room: true },
         lock: { mode: "pessimistic_write" },
       });
 
@@ -226,7 +288,41 @@ export class InternalSubtitlesRepository {
       session.endedAt = new Date();
       await repository.save(session);
 
-      return { completed: true };
+      if (!session.roomId) {
+        return { completed: true };
+      }
+
+      const roomRepository = manager.getRepository(TranslationRoom);
+      const room = await roomRepository.findOne({
+        where: { id: session.roomId },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (
+        !room ||
+        room.status !== TranslationRoomStatus.CLOSED
+      ) {
+        return { completed: true, roomId: session.roomId };
+      }
+
+      const sessions = await repository.find({
+        where: { roomId: session.roomId },
+      });
+      if (
+        sessions.every(
+          (item) =>
+            item.status === SubtitleSessionStatus.COMPLETED,
+        )
+      ) {
+        room.status = TranslationRoomStatus.COMPLETED;
+        await roomRepository.save(room);
+        return {
+          completed: true,
+          roomId: session.roomId,
+          roomCompleted: true,
+        };
+      }
+
+      return { completed: true, roomId: session.roomId };
     });
   }
 

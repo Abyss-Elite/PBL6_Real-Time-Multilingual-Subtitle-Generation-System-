@@ -15,6 +15,7 @@ import { TranscriptSegment } from "./transcript-segment.entity";
 import { SessionMetric } from "./session-metric.entity";
 import { ExportJob } from "./export-job.entity";
 import { TranslationRoom } from "./translation-room.entity";
+import { RoomParticipant } from "./room-participant.entity";
 
 export enum SubtitleSessionStatus {
   CREATED = "created",
@@ -38,6 +39,16 @@ export class SubtitleSession {
   @ManyToOne(() => TranslationRoom, (room) => room.sessions, { nullable: true, onDelete: "SET NULL" })
   @JoinColumn({ name: "room_id" })
   room!: TranslationRoom | null;
+
+  @Column({ name: "room_participant_id", type: "uuid", nullable: true })
+  roomParticipantId!: string | null;
+
+  @ManyToOne(() => RoomParticipant, (participant) => participant.sessions, {
+    nullable: true,
+    onDelete: "SET NULL",
+  })
+  @JoinColumn({ name: "room_participant_id" })
+  roomParticipant!: RoomParticipant | null;
 
   @ManyToOne(() => User, (user) => user.sessions, {
     nullable: true,
