@@ -37,3 +37,11 @@ test("segment callback rejects duplicate translation languages", () => {
   });
   assert.equal(parsed.success, false);
 });
+
+test("segment callback accepts an empty translation list for a one-language room", () => {
+  const parsed = segmentCallbackSchema.safeParse({
+    ...validPayload,
+    translations: [],
+  });
+  assert.equal(parsed.success, true);
+});

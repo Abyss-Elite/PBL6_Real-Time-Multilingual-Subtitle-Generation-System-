@@ -9,6 +9,11 @@ export interface PublishedSubtitle {
     targetLanguageCode: string;
     translatedText: string;
   }>;
+  roomId?: string;
+  participantId?: string;
+  participantName?: string;
+  sourceLanguageCode?: string;
+  createdAt?: string;
 }
 
 export type SubtitleEvent =

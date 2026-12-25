@@ -29,7 +29,7 @@ function hashRefreshToken(token: string): string {
 
 function signAccessToken(user: User): string {
   return jwt.sign(
-    { sub: user.id, email: user.email, type: "access" },
+    { sub: user.id, email: user.email, role: user.role, type: "access" },
     getSecret("JWT_ACCESS_SECRET"),
     {
       expiresIn: (process.env.JWT_ACCESS_EXPIRES_IN || "15m") as jwt.SignOptions["expiresIn"],
@@ -52,6 +52,7 @@ function publicUser(user: User) {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
+    role: user.role,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

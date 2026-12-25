@@ -77,8 +77,8 @@ test("create associates a session with the authenticated user", async () => {
       );
     },
     async create(_data, userId) {
-      createdForUser = userId;
-      session.userId = userId;
+      createdForUser = userId ?? "";
+      session.userId = userId ?? null;
       return session;
     },
     async findById() {
@@ -114,7 +114,7 @@ test("create associates a session with the authenticated user", async () => {
   );
 });
 
-test("getById assigns a null session owner to the authenticated user", async () => {
+test("authenticated users cannot claim an unowned guest session", async () => {
   const session = Object.assign(new SubtitleSession(), {
     id: "00000000-0000-4000-8000-000000000004",
     userId: null,
@@ -151,9 +151,7 @@ test("getById assigns a null session owner to the authenticated user", async () 
     async requestStop() {},
   });
 
-  const result = await service.getById(session.id, userId);
-
-  assert.equal(savedForUser, userId);
-  assert.equal(result.userId, userId);
-  assert.equal(result.user?.id, userId);
+  await assert.rejects(service.getById(session.id, userId), { statusCode: 403 });
+  assert.equal(savedForUser, "");
+  assert.equal(session.userId, null);
 });

@@ -14,6 +14,9 @@ import { ExportJob } from "./export-job.entity";
 
 @Entity("users")
 export class User {
+  @Column({ type: "varchar", length: 20, default: "USER" })
+  role!: "USER" | "ADMIN";
+
   @PrimaryGeneratedColumn("uuid")
   id!: string;
 

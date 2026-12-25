@@ -19,16 +19,16 @@ export class SubtitleSessionRepository {
       .getMany();
   }
 
-  async create(data: CreateSubtitleSessionDto, userId: string) {
+  async create(data: CreateSubtitleSessionDto, userId?: string) {
     return AppDataSource.transaction(async (manager) => {
       const sourceLanguage = await manager
         .getRepository(Language)
         .findOneByOrFail({ code: data.sourceLanguageCode });
-      const user = await manager
-        .getRepository(User)
-        .findOneByOrFail({ id: userId });
+      const user = userId
+        ? await manager.getRepository(User).findOneByOrFail({ id: userId })
+        : null;
       const session = manager.create(SubtitleSession, {
-        userId,
+        userId: user?.id ?? null,
         user,
         sourceLanguageCode: data.sourceLanguageCode,
         sourceLanguage,
