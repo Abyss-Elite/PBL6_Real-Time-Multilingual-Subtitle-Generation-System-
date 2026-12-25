@@ -11,6 +11,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { translate, type TranslationKey } from "@/shared/i18n";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
+import { useCurrentUser } from "@/entities/user/model/useCurrentUser";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -22,6 +23,7 @@ export function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const { preferences } = useAppSettings();
+  const currentUser = useCurrentUser();
   const t = (key: TranslationKey) => translate(preferences.displayLanguage, key);
   const [ready, setReady] = useState(false);
 
@@ -60,9 +62,10 @@ export function DashboardLayout({
               ["transcriptHistory", "/transcript-history"],
               ["vocabularyNotebook", "/vocabulary"],
               ["settings", "/settings"],
+              ...(currentUser?.role === "ADMIN" ? [["User management", "/user-management"]] as const : []),
             ] as const).map(([label, href]) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
-              return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${active ? "bg-[#DCEEFF] text-[#3158B8] dark:bg-slate-700 dark:text-violet-200" : "text-slate-600 hover:bg-[#DCEEFF] hover:text-[#3158B8] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"}`}>{t(label)}</Link>;
+              return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${active ? "bg-[#DCEEFF] text-[#3158B8] dark:bg-slate-700 dark:text-violet-200" : "text-slate-600 hover:bg-[#DCEEFF] hover:text-[#3158B8] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"}`}>{label === "User management" ? label : t(label)}</Link>;
             })}
           </nav>
           {children}
