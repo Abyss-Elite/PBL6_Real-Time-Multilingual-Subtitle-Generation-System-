@@ -6,6 +6,7 @@ import { translate, type TranslationKey } from "@/shared/i18n";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
 import { clearAuthSession } from "@/lib/api/client";
 import { logout } from "@/features/auth/api/auth.api";
+import { useCurrentUser } from "@/entities/user/model/useCurrentUser";
 
 const menuItems = [
   {
@@ -17,6 +18,11 @@ const menuItems = [
     label: "liveSubtitles",
     href: "/live-subtitles",
     icon: "◉",
+  },
+  {
+    label: "translationRooms",
+    href: "/translation-rooms",
+    icon: "◎",
   },
   {
     label: "translation",
@@ -48,6 +54,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { preferences } = useAppSettings();
+  const currentUser = useCurrentUser();
   const t = (key: TranslationKey) =>
     translate(preferences.displayLanguage, key);
 
@@ -119,6 +126,12 @@ export function Sidebar() {
               </Link>
             );
           })}
+          {currentUser?.role === "ADMIN" && (
+            <Link href="/user-management" className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all ${pathname.startsWith("/user-management") ? "border border-slate-100 bg-white text-[#5B7CFA] shadow-sm" : "text-[#5B7CFA] hover:bg-[#D5E1FF]"}`}>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/60 text-slate-400">♙</span>
+              <span>User management</span>
+            </Link>
+          )}
         </nav>
       </div>
 
