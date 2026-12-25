@@ -24,7 +24,6 @@ export const segmentCallbackSchema = z
           })
           .strict(),
       )
-      .min(1)
       .max(20),
   })
   .strict()

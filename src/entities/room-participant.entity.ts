@@ -3,6 +3,7 @@ import { TranslationRoom } from "./translation-room.entity";
 import { User } from "./user.entity";
 import { Language } from "./language.entity";
 import { TranscriptSegment } from "./transcript-segment.entity";
+import { SubtitleSession } from "./subtitle-session.entity";
 
 export enum RoomParticipantStatus { JOINED = "joined", LEFT = "left", DISCONNECTED = "disconnected", REMOVED = "removed" }
 
@@ -28,4 +29,5 @@ export class RoomParticipant {
   @Column({ name: "left_at", type: "timestamptz", nullable: true }) leftAt!: Date | null;
   @Column({ name: "last_seen_at", type: "timestamptz", nullable: true }) lastSeenAt!: Date | null;
   @OneToMany(() => TranscriptSegment, (segment) => segment.participant) segments!: TranscriptSegment[];
+  @OneToMany(() => SubtitleSession, (session) => session.roomParticipant) sessions!: SubtitleSession[];
 }

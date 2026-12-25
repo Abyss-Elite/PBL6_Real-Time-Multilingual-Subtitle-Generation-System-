@@ -27,7 +27,7 @@ export class SubtitleSessionService {
     private readonly be1StopNotifier: BE1StopNotifier,
   ) {}
 
-  async create(data: CreateSubtitleSessionDto, userId: string) {
+  async create(data: CreateSubtitleSessionDto, userId?: string) {
     const codes = [
       data.sourceLanguageCode,
       ...data.targetLanguageCodes,
@@ -46,7 +46,7 @@ export class SubtitleSessionService {
     }
 
     const session = await this.repository.create(data, userId);
-    return this.getById(session.id);
+    return this.getById(session.id, userId);
   }
 
   async getById(id: string, userId?: string) {
@@ -56,23 +56,14 @@ export class SubtitleSessionService {
       throw new SessionError(404, "Subtitle session not found");
     }
 
-    if (userId) {
-      if (session.userId && session.userId !== userId) {
-        throw new SessionError(403, "Forbidden");
-      }
-      if (session.user && session.user.id !== userId) {
-        throw new SessionError(403, "Forbidden");
-      }
-
-      if (session.userId !== userId || session.user?.id !== userId) {
-        return this.repository.save(session, userId);
-      }
+    if ((session.userId ?? null) !== (userId ?? null)) {
+      throw new SessionError(403, "Forbidden");
     }
 
     return session;
   }
 
-  async start(id: string, userId: string) {
+  async start(id: string, userId?: string) {
     const session = await this.getById(id, userId);
 
     if (session.status !== SubtitleSessionStatus.CREATED) {
@@ -89,7 +80,7 @@ export class SubtitleSessionService {
     return this.getById(id);
   }
 
-  async stop(id: string, userId: string) {
+  async stop(id: string, userId?: string) {
     const session = await this.getById(id, userId);
 
     if (
@@ -121,7 +112,7 @@ export class SubtitleSessionService {
     id: string,
     afterSequence: number,
     limit: number,
-    userId: string,
+    userId?: string,
   ) {
     await this.getById(id, userId);
 

@@ -3,6 +3,7 @@ import { User } from "./user.entity";
 import { RoomParticipant } from "./room-participant.entity";
 import { SubtitleSession } from "./subtitle-session.entity";
 import { RoomRecording } from "./room-recording.entity";
+import { RoomLanguage } from "./room-language.entity";
 
 export enum TranslationRoomStatus { WAITING = "waiting", ACTIVE = "active", PAUSED = "paused", COMPLETED = "completed", CLOSED = "closed" }
 
@@ -24,6 +25,7 @@ export class TranslationRoom {
   @CreateDateColumn({ name: "created_at", type: "timestamptz" }) createdAt!: Date;
   @UpdateDateColumn({ name: "updated_at", type: "timestamptz" }) updatedAt!: Date;
   @OneToMany(() => RoomParticipant, (participant) => participant.room) participants!: RoomParticipant[];
+  @OneToMany(() => RoomLanguage, (language) => language.room) languages!: RoomLanguage[];
   @OneToMany(() => SubtitleSession, (session) => session.room) sessions!: SubtitleSession[];
   @OneToMany(() => RoomRecording, (recording) => recording.room) recordings!: RoomRecording[];
 }

@@ -41,6 +41,11 @@ change and a new migration. New segments must arrive contiguously, starting at
 sequence 1; an out-of-order callback returns HTTP 409 so BE1 can retry after
 the missing earlier segment has been stored.
 
+For a Translation Room with one language, BE1 may send an empty translations
+array because no translation is needed. BE2 accepts this only when the
+session has no configured target languages. For rooms with two or three
+languages, the callback translations must exactly match the session targets.
+
 Created segments return HTTP 201:
 
 ```json
@@ -83,6 +88,21 @@ The request uses `X-Internal-API-Key: {BE1_INTERNAL_API_KEY}` and this body:
 
 BE1 should accept the request with HTTP 202, flush its remaining audio, send
 all segment callbacks, and then call the completion callback above.
+
+## Translation Room integration boundary
+
+BE2 creates one Subtitle Session per room participant and stores the participant
+mapping on that session. The existing realtime audio contract identifies the
+session through `session_id`; BE2 computes `source_lang` and `target_langs`
+from the room configuration. BE2 does not assume that BE1 exposes a separate
+session-create API.
+
+The repository does not contain BE1 source code, and the existing realtime
+contract does not prove that BE1 supports an empty `target_langs` array. BE2
+can persist and distribute one-language-room speech recognition results, but
+BE1 must confirm support for `target_langs: []` before that room mode is
+considered operational. If BE1 does not support it, the BE1 team must add
+that support without changing the BE2 callback contract.
 
 ## SSE
 
