@@ -20,11 +20,6 @@ const menuItems = [
     icon: "◉",
   },
   {
-    label: "translationRooms",
-    href: "/translation-rooms",
-    icon: "◎",
-  },
-  {
     label: "translation",
     href: "/audio-translation",
     icon: "♫",
