@@ -11,10 +11,6 @@ import { AudioJob } from "../../entities/audio-job.entity";
 import { VideoJob } from "../../entities/video-job.entity";
 import type { SegmentCallbackDto } from "./internal-subtitles.schema";
 import { InternalSubtitleError } from "./internal-subtitles.errors";
-import {
-  TranslationRoom,
-  TranslationRoomStatus,
-} from "../../entities/translation-room.entity";
 import { randomUUID } from "node:crypto";
 
 type PersistedSegment = {
@@ -28,9 +24,6 @@ type PersistedSegment = {
     targetLanguageCode: string;
     translatedText: string;
   }>;
-  roomId?: string;
-  participantId?: string;
-  participantName?: string;
   sourceLanguageCode?: string;
   createdAt?: string;
 };
@@ -60,7 +53,6 @@ export class InternalSubtitlesRepository {
         }
         const session = await sessionRepository.findOne({
           where: { id: sessionId },
-          relations: { roomParticipant: true },
         });
 
         if (!session) {
@@ -212,8 +204,6 @@ export class InternalSubtitlesRepository {
             endMs: dto.endMs,
             confidence: dto.confidence,
             speakerLabel: dto.speakerLabel ?? null,
-            participantId: session.roomParticipantId ?? null,
-            participant: session.roomParticipant ?? null,
           }),
         );
 
@@ -259,11 +249,6 @@ export class InternalSubtitlesRepository {
               targetLanguageCode: translation.targetLanguageCode,
               translatedText: translation.translatedText,
             })),
-            roomId: session.roomId ?? undefined,
-            participantId:
-              session.roomParticipantId ?? undefined,
-            participantName:
-              session.roomParticipant?.displayName ?? undefined,
             sourceLanguageCode:
               session.sourceLanguageCode ?? undefined,
             createdAt: saved.createdAt.toISOString(),
@@ -280,8 +265,6 @@ export class InternalSubtitlesRepository {
     sessionId: string,
   ): Promise<{
     completed: boolean;
-    roomId?: string;
-    roomCompleted?: boolean;
   }> {
     return AppDataSource.transaction(async (manager) => {
       await manager.query(
@@ -299,7 +282,6 @@ export class InternalSubtitlesRepository {
       }
       const session = await repository.findOne({
         where: { id: sessionId },
-        relations: { room: true },
       });
 
       if (!session) {
@@ -324,41 +306,7 @@ export class InternalSubtitlesRepository {
       session.endedAt = new Date();
       await repository.save(session);
 
-      if (!session.roomId) {
-        return { completed: true };
-      }
-
-      const roomRepository = manager.getRepository(TranslationRoom);
-      const room = await roomRepository.findOne({
-        where: { id: session.roomId },
-        lock: { mode: "pessimistic_write" },
-      });
-      if (
-        !room ||
-        room.status !== TranslationRoomStatus.CLOSED
-      ) {
-        return { completed: true, roomId: session.roomId };
-      }
-
-      const sessions = await repository.find({
-        where: { roomId: session.roomId },
-      });
-      if (
-        sessions.every(
-          (item) =>
-            item.status === SubtitleSessionStatus.COMPLETED,
-        )
-      ) {
-        room.status = TranslationRoomStatus.COMPLETED;
-        await roomRepository.save(room);
-        return {
-          completed: true,
-          roomId: session.roomId,
-          roomCompleted: true,
-        };
-      }
-
-      return { completed: true, roomId: session.roomId };
+      return { completed: true };
     });
   }
 

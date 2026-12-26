@@ -3,15 +3,8 @@ import { User } from "./user.entity";
 import { SubtitleSession } from "./subtitle-session.entity";
 import { MediaFile } from "./media-file.entity";
 import { Language } from "./language.entity";
-
-export enum MediaJobStatus {
-  QUEUED = "queued",
-  UPLOADING = "uploading",
-  PROCESSING = "processing",
-  COMPLETED = "completed",
-  FAILED = "failed",
-  CANCELLED = "cancelled",
-}
+import { MediaJobStatus } from "./media-job-status";
+export { MediaJobStatus } from "./media-job-status";
 
 @Entity("audio_jobs")
 export class AudioJob {

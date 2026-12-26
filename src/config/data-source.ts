@@ -16,10 +16,6 @@ import { AuthActionToken } from "../entities/auth-action-token.entity";
 import { AudioJob } from "../entities/audio-job.entity";
 import { MediaFile } from "../entities/media-file.entity";
 import { VideoJob } from "../entities/video-job.entity";
-import { TranslationRoom } from "../entities/translation-room.entity";
-import { RoomParticipant } from "../entities/room-participant.entity";
-import { RoomRecording } from "../entities/room-recording.entity";
-import { RoomLanguage } from "../entities/room-language.entity";
 import { VocabularyEntry } from "../entities/vocabulary-entry.entity";
 
 export const AppDataSource = new DataSource({
@@ -46,10 +42,6 @@ export const AppDataSource = new DataSource({
     AudioJob,
     MediaFile,
     VideoJob,
-    TranslationRoom,
-    RoomParticipant,
-    RoomLanguage,
-    RoomRecording,
     VocabularyEntry,
   ],
 

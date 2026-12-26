@@ -1,4 +1,3 @@
-import { translationRoomSwaggerPaths } from "../apis/translation-rooms/translation-room.swagger";
 
 const swaggerDocument = {
   openapi: "3.0.3",
@@ -191,7 +190,6 @@ const swaggerDocument = {
     },
   },
   paths: {
-    ...translationRoomSwaggerPaths,
     "/": {
       get: {
         tags: ["General"],
