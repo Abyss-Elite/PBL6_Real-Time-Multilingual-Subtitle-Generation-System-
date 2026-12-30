@@ -6,6 +6,7 @@ import math
 import os
 import threading
 import time
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -36,6 +37,11 @@ DEVICE = resolve_device(os.getenv("ASR_DEVICE", os.getenv("AI_DEVICE", "auto")))
 MAX_AUDIO_SECONDS = int(os.getenv("STT_MAX_AUDIO_SECONDS", "30"))
 MIN_SPEECH_DBFS = float(os.getenv("STT_MIN_SPEECH_DBFS", "-55"))
 NO_SPEECH_THRESHOLD = float(os.getenv("STT_NO_SPEECH_THRESHOLD", "0.6"))
+WHISPER_VI_OPTIMIZATION_ENABLED = os.getenv("WHISPER_VI_OPTIMIZATION_ENABLED", "true").lower() == "true"
+WHISPER_VI_BEAM_SIZE = int(os.getenv("WHISPER_VI_BEAM_SIZE", "5"))
+WHISPER_VI_INITIAL_PROMPT = os.getenv(
+    "WHISPER_VI_INITIAL_PROMPT", "Hội thoại tự nhiên bằng tiếng Việt."
+)
 CORRECTION_ENABLED = os.getenv("TRANSCRIPTION_CORRECTION_ENABLED", "false").lower() == "true"
 CORRECTION_API_URL = os.getenv(
     "TRANSCRIPTION_CORRECTION_API_URL",
@@ -48,6 +54,8 @@ CORRECTION_MIN_INTERVAL = max(0.0, float(os.getenv("TRANSCRIPTION_CORRECTION_MIN
 CORRECTION_MAX_RETRIES = max(0, int(os.getenv("TRANSCRIPTION_CORRECTION_MAX_RETRIES", "2")))
 model = None
 model_lock = threading.Lock()
+transcript_context_lock = threading.Lock()
+transcript_contexts = OrderedDict()
 correction_lock = asyncio.Lock()
 last_correction_request_at = 0.0
 correction_resume_at = 0.0
@@ -127,6 +135,30 @@ def estimate_confidence(result):
         for segment in scored_segments
     )
     return round(weighted_score / total_weight, 4)
+
+
+def previous_vietnamese_context(session_id, segment_id):
+    """Return corrected text from the immediately preceding segment, if present."""
+    with transcript_context_lock:
+        previous = transcript_contexts.get(session_id)
+        if not previous or previous[0] != segment_id - 1:
+            return ""
+        transcript_contexts.move_to_end(session_id)
+        return previous[1]
+
+
+def remember_vietnamese_context(session_id, segment_id, text):
+    """Keep a bounded cache of recent Vietnamese transcript context."""
+    if not text:
+        return
+    with transcript_context_lock:
+        previous = transcript_contexts.get(session_id)
+        if previous and previous[0] >= segment_id:
+            return
+        transcript_contexts[session_id] = (segment_id, text[-500:])
+        transcript_contexts.move_to_end(session_id)
+        while len(transcript_contexts) > 256:
+            transcript_contexts.popitem(last=False)
 
 
 @asynccontextmanager
@@ -231,7 +263,7 @@ async def correct_transcription(text, language, session_id, segment_id):
                 ),
             },
         ],
-        "reasoning_effort": "none",
+        "reasoning_effort": "low",
         "max_completion_tokens": 256,
     }
     try:
@@ -345,14 +377,34 @@ async def transcribe(payload: SegmentRequest):
 
     def run():
         with model_lock:
+            language = None if payload.source_lang == "auto" else payload.source_lang
+            options = {
+                "language": language,
+                "task": "transcribe",
+                "fp16": False,
+                "no_speech_threshold": NO_SPEECH_THRESHOLD,
+                "condition_on_previous_text": False,
+                "verbose": None,
+            }
+            if language == "vi" and WHISPER_VI_OPTIMIZATION_ENABLED:
+                previous_text = previous_vietnamese_context(
+                    payload.session_id, payload.segment_id,
+                )
+                prompt = WHISPER_VI_INITIAL_PROMPT
+                if previous_text:
+                    prompt = f"{prompt}\nNgữ cảnh trước đó: {previous_text[-180:]}"
+                options.update({
+                    "beam_size": WHISPER_VI_BEAM_SIZE,
+                    "temperature": 0.0,
+                    "initial_prompt": prompt,
+                })
+                LOGGER.info(
+                    "stage=whisper_vi_optimized beam_size=%s context_chars=%s",
+                    WHISPER_VI_BEAM_SIZE, len(previous_text),
+                )
             return model.transcribe(
                 audio,
-                language=None if payload.source_lang == "auto" else payload.source_lang,
-                task="transcribe",
-                fp16=False,
-                no_speech_threshold=NO_SPEECH_THRESHOLD,
-                condition_on_previous_text=False,
-                verbose=None,
+                **options,
             )
 
     started_at = time.monotonic()
@@ -371,10 +423,16 @@ async def transcribe(payload: SegmentRequest):
     )
     if not raw_source_text:
         return empty_transcription(payload, "empty_text", source_lang)
-    # Whisper can retain highly probable text even when it detected no speech.
+    # VAD and has_speech_evidence already found speech. Whisper can assign a
+    # high no_speech_prob to short/noisy Vietnamese while still decoding useful
+    # words, so log the flag without discarding the transcript.
     segments = result.get("segments", [])
     if segments and all(s.get("no_speech_prob", 0) > NO_SPEECH_THRESHOLD for s in segments):
-        return empty_transcription(payload, "whisper_no_speech", source_lang)
+        LOGGER.warning(
+            "stage=whisper_no_speech_flag_but_text_kept session_id=%s segment_id=%s "
+            "threshold=%s text_chars=%s",
+            payload.session_id, payload.segment_id, NO_SPEECH_THRESHOLD, len(raw_source_text),
+        )
     confidence = estimate_confidence(result)
     LOGGER.info(
         "stage=transcription_text session_id=%s segment_id=%s source_lang=%s text=%r",
@@ -389,6 +447,8 @@ async def transcribe(payload: SegmentRequest):
         raw_source_text, source_lang, payload.session_id, payload.segment_id,
     )
     correction_applied = source_text != raw_source_text
+    if source_lang == "vi":
+        remember_vietnamese_context(payload.session_id, payload.segment_id, source_text)
     LOGGER.info(
         "stage=transcription_final session_id=%s segment_id=%s source_lang=%s correction_applied=%s text=%r",
         payload.session_id, payload.segment_id, source_lang, correction_applied, source_text,
