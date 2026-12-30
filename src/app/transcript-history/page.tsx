@@ -7,8 +7,10 @@ import {
   getTranscriptHistory,
   deleteTranscriptHistory,
   updateTranscriptHistory,
+  getTranscriptMedia,
   type HistoryItem,
 } from "@/features/transcript/api/transcript-history.api";
+import { AUTH_SESSION_CHANGED_EVENT } from "@/lib/api/client";
 import { translate } from "@/shared/i18n";
 import { useAppSettings } from "@/shared/settings/SettingsProvider";
 import { BookPlus, FileText, Mic, Search } from "lucide-react";
@@ -45,6 +47,7 @@ interface TranscriptDetail {
   startedAt: string | null;
   endedAt: string | null;
   createdAt: string;
+  media: HistoryItem["media"];
 
   segments: TranscriptSegment[];
 }
@@ -150,6 +153,9 @@ export default function TranscriptHistoryPage() {
   );
   const [selectedDetail, setSelectedDetail] =
     useState<TranscriptDetail | null>(null);
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaError, setMediaError] = useState("");
 
   const [search, setSearch] = useState("");
   const [languageFilter, setLanguageFilter] =
@@ -200,21 +206,25 @@ export default function TranscriptHistoryPage() {
   // Load danh sách lịch sử
   useEffect(() => {
     let ignore = false;
+    let requestId = 0;
 
     async function fetchHistory() {
+      const currentRequestId = ++requestId;
+      setLoading(true);
+      setError("");
+      setItems([]);
+      setSelectedId(null);
+      setSelectedDetail(null);
       try {
         const data = await getTranscriptHistory();
 
-        if (!ignore) {
+        if (!ignore && currentRequestId === requestId) {
           setItems(data);
-
-          // Tự động chọn session đầu tiên
-          if (data.length > 0) {
-            setSelectedId(data[0].id);
-          }
+          setSelectedId(data[0]?.id ?? null);
         }
       } catch (error) {
-        if (!ignore) {
+        if (!ignore && currentRequestId === requestId) {
+          setItems([]);
           setError(
             error instanceof Error
               ? error.message
@@ -222,16 +232,23 @@ export default function TranscriptHistoryPage() {
           );
         }
       } finally {
-        if (!ignore) {
+        if (!ignore && currentRequestId === requestId) {
           setLoading(false);
         }
       }
     }
 
     void fetchHistory();
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, fetchHistory);
+    const handleStorageChange = (event: StorageEvent) => {
+      if (event.key === "accessToken") void fetchHistory();
+    };
+    window.addEventListener("storage", handleStorageChange);
 
     return () => {
       ignore = true;
+      window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, fetchHistory);
+      window.removeEventListener("storage", handleStorageChange);
     };
   }, []);
 
@@ -246,6 +263,7 @@ export default function TranscriptHistoryPage() {
     async function fetchDetail() {
       try {
         setDetailLoading(true);
+        setError("");
 
         const data =
           await getTranscriptDetail<TranscriptDetail>(selectedId ?? "");
@@ -275,6 +293,43 @@ export default function TranscriptHistoryPage() {
     };
   }, [selectedId]);
 
+  useEffect(() => {
+    const media = selectedDetail?.media;
+    if (!media) {
+      setMediaUrl(null);
+      setMediaError("");
+      setMediaLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let objectUrl: string | null = null;
+    setMediaUrl(null);
+    setMediaError("");
+    setMediaLoading(true);
+
+    void getTranscriptMedia(media, controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setMediaUrl(objectUrl);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setMediaError(
+          error instanceof Error ? error.message : "Unable to load media file.",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMediaLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedDetail?.media?.kind, selectedDetail?.media?.jobId]);
+
   // Danh sách ngôn ngữ dùng cho filter
   const languages = useMemo(() => {
     const map = new Map<string, string>();
@@ -299,6 +354,7 @@ export default function TranscriptHistoryPage() {
       }),
     );
   }, [items]);
+  const hasSelectedMedia = Boolean(selectedDetail?.media);
 
   // Tìm kiếm và filter
   const filteredItems = useMemo(() => {
@@ -334,7 +390,7 @@ export default function TranscriptHistoryPage() {
 
   return (
     <DashboardLayout>
-      <div className="mx-auto max-w-7xl">
+      <div className={`mx-auto ${hasSelectedMedia ? "max-w-screen-2xl" : "max-w-7xl"}`}>
         {/* Page header */}
         <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -353,7 +409,11 @@ export default function TranscriptHistoryPage() {
 
         </div>
 
-        <div className="grid grid-cols-1 gap-6 xl:h-[calc(100dvh-14rem)] xl:min-h-[24rem] xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]">
+        <div className={`grid grid-cols-1 gap-6 xl:min-h-[24rem] ${
+          hasSelectedMedia
+            ? "xl:h-[calc(100dvh-9rem)] xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
+            : "xl:h-[calc(100dvh-14rem)] xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]"
+        }`}>
           {/* LEFT: History list */}
           <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <div className="mb-5 shrink-0">
@@ -409,7 +469,9 @@ export default function TranscriptHistoryPage() {
             </div>
 
             {/* Table header */}
-            <div className="hidden shrink-0 grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 md:grid">
+            <div className={`hidden shrink-0 grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] gap-4 border-b border-slate-100 px-3 pb-3 text-xs font-medium text-slate-400 ${
+              hasSelectedMedia ? "" : "md:grid"
+            }`}>
               <span>{t("session")}</span>
               <span>{t("languages")}</span>
               <span>{t("date")}</span>
@@ -459,7 +521,11 @@ export default function TranscriptHistoryPage() {
                 return (
                   <div
                     key={item.id}
-                    className={`group grid grid-cols-1 gap-3 rounded-xl border border-transparent px-3 py-4 transition-colors duration-200 md:grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] md:items-center md:gap-4 ${
+                    className={`group grid grid-cols-1 gap-3 rounded-xl border border-transparent px-3 py-4 transition-colors duration-200 ${
+                      hasSelectedMedia
+                        ? "md:grid-cols-1"
+                        : "md:grid-cols-[minmax(180px,1.5fr)_1fr_100px_100px_auto] md:items-center md:gap-4"
+                    } ${
                       isSelected
                         ? "border-[#E5EAFF] bg-[#F7F9FF]"
                         : "hover:border-slate-200 hover:bg-slate-50/70 dark:hover:border-slate-700 dark:hover:bg-slate-800/30"
@@ -478,6 +544,11 @@ export default function TranscriptHistoryPage() {
                           item.durationSeconds,
                         )}
                       </p>
+                      {item.media && (
+                        <p className="mt-1 truncate text-xs text-indigo-600" title={item.media.fileName}>
+                          {item.media.kind === "audio" ? t("audioFile") : t("videoFile")} · {item.media.fileName}
+                        </p>
+                      )}
                     </div>
                     {/* Languages */}
                     <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500 ">
@@ -606,6 +677,22 @@ export default function TranscriptHistoryPage() {
                 </>
               )}
             </div>
+
+            {selectedDetail?.media && !detailLoading && (
+              <div className="mt-4 shrink-0 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="mb-2 truncate text-sm font-medium text-slate-700" title={selectedDetail.media.fileName}>
+                  {selectedDetail.media.kind === "audio" ? t("audioFile") : t("videoFile")} · {selectedDetail.media.fileName}
+                </p>
+                {mediaLoading && <p className="text-sm text-slate-500">{t("loadingMedia")}</p>}
+                {mediaError && <p role="alert" className="text-sm text-red-600">{mediaError}</p>}
+                {mediaUrl && selectedDetail.media.kind === "audio" && (
+                  <audio controls preload="metadata" src={mediaUrl} className="w-full" />
+                )}
+                {mediaUrl && selectedDetail.media.kind === "video" && (
+                  <video controls preload="metadata" src={mediaUrl} className="max-h-72 w-full rounded-lg bg-black" />
+                )}
+              </div>
+            )}
 
             {/* Detail loading */}
             {detailLoading && (

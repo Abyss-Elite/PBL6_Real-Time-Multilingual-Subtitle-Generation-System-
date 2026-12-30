@@ -1,5 +1,6 @@
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+export const AUTH_SESSION_CHANGED_EVENT = "authSessionChanged";
 
 type ApiEnvelope<T> = { success?: boolean; message?: string; data?: T };
 
@@ -7,6 +8,7 @@ function clearSession() {
   localStorage.removeItem("accessToken");
   localStorage.removeItem("refreshToken");
   localStorage.removeItem("user");
+  window.dispatchEvent(new Event(AUTH_SESSION_CHANGED_EVENT));
   window.dispatchEvent(new Event("authSessionExpired"));
 }
 

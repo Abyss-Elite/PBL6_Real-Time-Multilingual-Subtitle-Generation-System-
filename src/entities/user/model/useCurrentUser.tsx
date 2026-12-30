@@ -49,11 +49,37 @@ function subscribe(callback: () => void) {
     handleUserUpdated,
   );
 
+  function handleAuthSessionChanged() {
+    currentUser = loadUser();
+    initialized = true;
+    callback();
+  }
+
+  window.addEventListener(
+    "authSessionChanged",
+    handleAuthSessionChanged,
+  );
+
+  function handleStorageChange(event: StorageEvent) {
+    if (event.key === "user") {
+      currentUser = loadUser();
+      initialized = true;
+      callback();
+    }
+  }
+
+  window.addEventListener("storage", handleStorageChange);
+
   return () => {
     window.removeEventListener(
       USER_UPDATED_EVENT,
       handleUserUpdated,
     );
+    window.removeEventListener(
+      "authSessionChanged",
+      handleAuthSessionChanged,
+    );
+    window.removeEventListener("storage", handleStorageChange);
   };
 }
 

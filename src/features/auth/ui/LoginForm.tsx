@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { login } from "../api/auth.api";
+import { AUTH_SESSION_CHANGED_EVENT } from "@/lib/api/client";
 
 export function LoginForm() {
   const router = useRouter();
@@ -42,6 +43,7 @@ export function LoginForm() {
       localStorage.setItem("accessToken", accessToken);
       localStorage.setItem("refreshToken", refreshToken);
       localStorage.setItem("user", JSON.stringify(user));
+      window.dispatchEvent(new Event(AUTH_SESSION_CHANGED_EVENT));
 
       router.push("/dashboard");
     } catch (err) {

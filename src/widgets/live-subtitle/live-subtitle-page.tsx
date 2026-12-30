@@ -276,7 +276,11 @@ export default function LiveSubtitlePage() {
         displayLanguage={preferences.displayLanguage}
         onSourceChange={setSourceLanguage}
         onTargetLanguagesChange={setTargetLanguages}
-        disabled={status !== "idle"}
+        disabled={
+          status === "starting" ||
+          status === "active" ||
+          status === "stopping"
+        }
       />}
 
       <LiveControls

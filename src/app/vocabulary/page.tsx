@@ -28,6 +28,11 @@ function shuffleIds(entries: VocabularyEntry[]) {
 export default function VocabularyPage() {
   const { preferences } = useAppSettings();
   const copy = preferences.displayLanguage === "vi" ? { title: "Sổ tay từ vựng", intro: "Ôn lại từ/cụm từ đã lưu từ transcript của bạn.", practice: "Luyện tập flashcards", back: "Quay lại danh sách", shuffle: "Xem ngẫu nhiên", reset: "Thứ tự ban đầu", count: "từ", all: "Tất cả trạng thái", learning: "Chưa thuộc", mastered: "Đã thuộc", markLearning: "Đánh dấu chưa thuộc", markMastered: "Đánh dấu đã thuộc", search: "Tìm từ, bản dịch hoặc nghĩa", flip: "Đảo mặt thẻ", definition: "Định nghĩa:", translation: "Bản dịch:", example: "Ví dụ:", collocations: "Cụm từ thường đi cùng:", allLanguages: "Tất cả ngôn ngữ", noResults: "Không có từ vựng phù hợp", savedHint: "Lưu từ/cụm từ từ transcript hoặc đổi bộ lọc.", card: "Thẻ", tapFlip: "Nhấn thẻ để lật mặt", flipBack: "Lật lại", listLabel: "Danh sách từ vựng" } : preferences.displayLanguage === "ja" ? { title: "単語ノート", intro: "文字起こしから保存した単語やフレーズを復習します。", practice: "フラッシュカードで練習", back: "一覧に戻る", shuffle: "ランダム表示", reset: "元の順序", count: "語", all: "すべての状態", learning: "未習得", mastered: "習得済み", markLearning: "未習得にする", markMastered: "習得済みにする", search: "単語・翻訳・意味を検索", flip: "カードを反転", definition: "定義:", translation: "翻訳:", example: "例:", collocations: "よく使われる組み合わせ:", allLanguages: "すべての言語", noResults: "該当する単語がありません", savedHint: "文字起こしから保存するか、フィルターを変更してください。", card: "カード", tapFlip: "カードを押して裏返す", flipBack: "表に戻す", listLabel: "単語リスト" } : { title: "Vocabulary notebook", intro: "Review words and phrases saved from your transcripts.", practice: "Practice flashcards", back: "Back to list", shuffle: "Shuffle", reset: "Original order", count: "words", all: "All statuses", learning: "Not mastered", mastered: "Mastered", markLearning: "Mark as not mastered", markMastered: "Mark as mastered", search: "Search words, translations, or meanings", flip: "Reverse card", definition: "Definition:", translation: "Translation:", example: "Example:", collocations: "Common collocations:", allLanguages: "All languages", noResults: "No matching vocabulary", savedHint: "Save words or phrases from a transcript, or change the filters.", card: "Card", tapFlip: "Tap the card to flip it", flipBack: "Flip back", listLabel: "Vocabulary list" };
+  const deleteCopy = preferences.displayLanguage === "vi"
+    ? { title: "Xóa từ vựng?", message: "Bạn có chắc muốn xóa từ này khỏi sổ tay?", cancel: "Hủy", confirm: "Xóa từ", error: "Không xóa được từ vựng." }
+    : preferences.displayLanguage === "ja"
+      ? { title: "単語を削除しますか？", message: "この単語をノートから削除してもよろしいですか？", cancel: "キャンセル", confirm: "削除", error: "単語を削除できませんでした。" }
+      : { title: "Delete vocabulary?", message: "Are you sure you want to remove this word from your notebook?", cancel: "Cancel", confirm: "Delete word", error: "Could not delete vocabulary." };
   const [entries, setEntries] = useState<VocabularyEntry[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -40,6 +45,8 @@ export default function VocabularyPage() {
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<VocabularyEntry | null>(null);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -104,13 +111,45 @@ export default function VocabularyPage() {
     finally { setBusy(""); }
   }
 
-  async function remove(entry: VocabularyEntry) {
-    if (!window.confirm(`Xóa “${entry.term}” khỏi sổ tay?`)) return;
-    setBusy(entry.id); setError("");
-    try { await deleteVocabulary(entry.id); setEntries((current) => current.filter((item) => item.id !== entry.id)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Không xóa được từ vựng."); }
-    finally { setBusy(""); }
+  function remove(entry: VocabularyEntry) {
+    setDeleteError("");
+    setPendingDelete(entry);
   }
+
+  async function confirmRemove() {
+    if (!pendingDelete) return;
+    const entry = pendingDelete;
+    setBusy(entry.id);
+    setError("");
+    setDeleteError("");
+    try {
+      await deleteVocabulary(entry.id);
+      setEntries((current) => current.filter((item) => item.id !== entry.id));
+      setPendingDelete(null);
+    } catch (reason) {
+      setDeleteError(reason instanceof Error ? reason.message : deleteCopy.error);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function closeDeleteDialog() {
+    if (pendingDelete && busy === pendingDelete.id) return;
+    setPendingDelete(null);
+    setDeleteError("");
+  }
+
+  useEffect(() => {
+    if (!pendingDelete || busy === pendingDelete.id) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPendingDelete(null);
+        setDeleteError("");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingDelete, busy]);
 
   function nextCard() { setCardIndex((index) => (index + 1) % Math.max(1, cards.length)); setFlipped(false); }
   function previousCard() { setCardIndex((index) => (index - 1 + cards.length) % Math.max(1, cards.length)); setFlipped(false); }
@@ -142,5 +181,59 @@ export default function VocabularyPage() {
       </section>
       <div className="mt-4 flex items-center justify-between gap-2"><button onClick={previousCard} className="rounded-xl border border-slate-200 bg-white p-3 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800" aria-label={preferences.displayLanguage === "vi" ? "Thẻ trước" : preferences.displayLanguage === "ja" ? "前のカード" : "Previous card"}><ChevronLeft/></button><button disabled={busy === current.id} onClick={() => void mark(current, false).then((success) => { if (success) nextCard(); })} className="flex-1 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><CircleHelp className="mr-2 inline" size={17}/> {copy.learning}</button><button disabled={busy === current.id} onClick={() => void mark(current, true).then((success) => { if (success) nextCard(); })} className="flex-1 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"><Check className="mr-2 inline" size={17}/> {copy.mastered}</button><button onClick={nextCard} className="rounded-xl border border-slate-200 bg-white p-3 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800" aria-label={preferences.displayLanguage === "vi" ? "Thẻ tiếp" : preferences.displayLanguage === "ja" ? "次のカード" : "Next card"}><ChevronRight/></button></div>
     </section> : <div className="space-y-4">{cards.map((entry) => <article key={entry.id} style={{ fontSize: `${preferences.fontSize}px` }} className={`rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-900 sm:p-6 ${entry.isMastered ? "border-emerald-200 dark:border-emerald-900" : "border-slate-200 dark:border-slate-700"}`}><div className="grid gap-5 sm:grid-cols-[1fr_auto]"><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-bold text-slate-900 dark:text-white">{entry.term}</h2>{entry.partOfSpeech && <span className="text-sm italic text-slate-500 dark:text-slate-400">({entry.partOfSpeech})</span>}<span className="text-sm text-slate-500 dark:text-slate-400">{entry.pronunciation}</span><button type="button" onClick={() => speak(entry)} aria-label={`Nghe ${entry.term}`} className="rounded-full bg-indigo-50 p-2 text-indigo-700 hover:bg-indigo-100"><Volume2 size={17}/></button></div><p className="mt-4 text-sm font-semibold text-slate-700 dark:text-slate-200">{copy.definition}</p><p className="mt-1 text-base leading-7 text-slate-800 dark:text-slate-200">{entry.definition}</p><p className="mt-4 text-sm font-semibold text-slate-700 dark:text-slate-200">{copy.translation}</p><p className="mt-1 text-base font-medium text-indigo-700 dark:text-indigo-300">{entry.translation}</p>{entry.exampleSentence && <><p className="mt-4 text-sm font-semibold text-slate-700 dark:text-slate-200">{copy.example}</p><p className="mt-1 border-l-2 border-indigo-200 pl-3 text-sm italic leading-6 text-slate-600 dark:text-slate-300">{entry.exampleSentence}</p></>}{entry.collocations.length > 0 && <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{copy.collocations} {entry.collocations.join(" · ")}</p>}</div><div className="flex items-start gap-2 sm:flex-col sm:items-end"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${entry.isMastered ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200"}`}>{entry.isMastered ? copy.mastered : copy.learning}</span><div className="flex gap-2 sm:mt-auto"><button disabled={busy === entry.id} onClick={() => void mark(entry, !entry.isMastered)} className={`rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 ${entry.isMastered ? "border border-amber-200 text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-950/50" : "bg-emerald-600 text-white hover:bg-emerald-700"}`}>{entry.isMastered ? copy.markLearning : copy.markMastered}</button><button disabled={busy === entry.id} onClick={() => void remove(entry)} aria-label={`Xóa ${entry.term}`} className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-400"><Trash2 size={16}/></button></div></div></div></article>)}</div>}
-  </div></DashboardLayout>;
+  </div>
+    {pendingDelete && <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && busy !== pendingDelete.id) {
+          closeDeleteDialog();
+        }
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-vocabulary-title"
+        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      >
+        <div className="flex items-start gap-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/60 dark:text-red-300">
+            <Trash2 size={20} />
+          </span>
+          <div className="min-w-0">
+            <h2 id="delete-vocabulary-title" className="text-lg font-semibold text-slate-900 dark:text-white">
+              {deleteCopy.title}
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {deleteCopy.message}
+            </p>
+            <p className="mt-2 break-words rounded-lg bg-slate-50 px-3 py-2 font-semibold text-slate-900 dark:bg-slate-800 dark:text-white">
+              {pendingDelete.term}
+            </p>
+            {deleteError && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{deleteError}</p>}
+          </div>
+        </div>
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            autoFocus
+            disabled={busy === pendingDelete.id}
+            onClick={closeDeleteDialog}
+            className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {deleteCopy.cancel}
+          </button>
+          <button
+            type="button"
+            disabled={busy === pendingDelete.id}
+            onClick={() => void confirmRemove()}
+            className="inline-flex min-w-28 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {busy === pendingDelete.id && <LoaderCircle size={16} className="animate-spin" />}
+            {deleteCopy.confirm}
+          </button>
+        </div>
+      </section>
+    </div>}
+  </DashboardLayout>;
 }

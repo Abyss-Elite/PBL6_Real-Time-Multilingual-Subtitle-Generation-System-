@@ -1,4 +1,13 @@
-import { apiClient } from "@/lib/api/client";
+import { apiClient, authenticatedFetch } from "@/lib/api/client";
+import { getApiBaseUrl } from "@/entities/subtitle-session/api/subtitle-session.api";
+
+export interface TranscriptMedia {
+  kind: "audio" | "video";
+  jobId: string;
+  fileName: string;
+  mimeType: string;
+  durationMs: string | null;
+}
 
 export interface HistoryItem {
   id: string;
@@ -19,6 +28,7 @@ export interface HistoryItem {
   createdAt: string;
   durationSeconds: number | null;
   segmentCount: number;
+  media: TranscriptMedia | null;
 }
 
 export async function getTranscriptHistory(): Promise<HistoryItem[]> {
@@ -40,4 +50,23 @@ export function updateTranscriptHistory(id: string, title: string): Promise<Hist
     method: "PATCH",
     body: JSON.stringify({ title }),
   }).then((result) => result.data);
+}
+
+export async function getTranscriptMedia(
+  media: TranscriptMedia,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const mediaPath =
+    media.kind === "audio"
+      ? `audio-jobs/${encodeURIComponent(media.jobId)}/audio`
+      : `video-jobs/${encodeURIComponent(media.jobId)}/media`;
+  const response = await authenticatedFetch(
+    `${getApiBaseUrl()}/${mediaPath}`,
+    { signal },
+  );
+  if (!response.ok) {
+    const result = await response.json().catch(() => null) as { message?: string } | null;
+    throw new Error(result?.message || `Unable to load media (${response.status}).`);
+  }
+  return response.blob();
 }
