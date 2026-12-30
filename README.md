@@ -127,6 +127,12 @@ Chỉ chạy AI/STT/Translate khi lệnh báo `True`. Các biến `ASR_DEVICE=au
 
 AI gọi STT tại `/v1/transcriptions`.
 
+STT kiểm tra mức âm và độ phẳng phổ để loại im lặng và nhiễu trắng trước khi chạy Whisper. Nếu cả đoạn thiếu tín hiệu lời nói hoặc Whisper báo xác suất không có lời nói cao ở tất cả các phân đoạn, STT trả `status=empty` và ghi `stage=stt_empty`. Hệ thống bỏ qua hiệu chỉnh, dịch và gửi phụ đề cho BE.
+
+Trong `src/.env`, `STT_MIN_SPEECH_DBFS` mặc định là `-55`. Nếu mic thu giọng quá nhỏ, có thể hạ xuống `-60`. Ngưỡng `STT_NO_SPEECH_THRESHOLD` mặc định là `0.6`. Tăng ngưỡng này để giữ lại nhiều đoạn hơn. Khởi động lại STT sau khi thay đổi.
+
+Khi API hiệu chỉnh trả HTTP 429 do hết hạn mức, STT dùng bản nhận dạng gốc và tạm ngừng hiệu chỉnh theo thời gian chờ do API trả về (`Retry-After` tính bằng giây hoặc `retryDelay`), mặc định 60 giây nếu thiếu thông tin. Có thể tắt hiệu chỉnh bằng `TRANSCRIPTION_CORRECTION_ENABLED=false`.
+
 STT giữ `raw_source_text`, gọi API hiệu chỉnh để sửa chính tả/ngữ pháp trong ngôn ngữ gốc, rồi dùng `source_text` đã hiệu chỉnh làm đầu vào Translate và gửi BE. Nếu API hiệu chỉnh lỗi hoặc hết timeout, hệ thống ghi log rồi dùng transcript gốc để không chặn phụ đề.
 
 Health/docs trên máy AI: `http://<AI-host>:8100/health` và `/docs`; STT/Translate bind vào loopback theo mặc định và chỉ dành cho gọi nội bộ trên máy AI. Cho phép kết nối từ FE tới port 8100; STT/Translate không cần mở ra ngoài. `AI_BASE_URL` và `BE_DATABASE` là cấu hình BE, không cần trên máy AI.

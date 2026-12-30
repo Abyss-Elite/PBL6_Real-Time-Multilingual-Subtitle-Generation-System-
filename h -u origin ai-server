@@ -1,0 +1,56 @@
+[33m45a337e[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mai-server[m[33m)[m feat(ai-server): implement real-time audio processing pipeline
+ .env.example                                       |  45 [32m++[m
+ .gitignore                                         |   5 [32m+[m[31m-[m
+ IMPLEMENTATION_PLAN.md                             |  37 [32m+[m
+ IMPLEMENTATION_REPORT.md                           |  56 [32m++[m
+ README.md                                          |  98 [32m+++[m
+ check_device.py                                    |  16 [32m+[m
+ docs/luong-xu-ly-hien-tai.md                       | 312 [32m+++++++++[m
+ feat/vad                                           |   1 [32m+[m
+ requirements.txt                                   |  10 [32m+[m[31m-[m
+ send_audio.py                                      |  38 [32m++[m
+ src/.env.example                                   |  45 [32m++[m
+ src/__init__.py                                    |   1 [32m+[m
+ src/ai/__init__.py                                 |   0
+ src/ai/api_service.py                              | 610 [32m+++++++++++++++++[m
+ src/ai/realtime_vad.py                             | 756 [32m+++++++++++++++++++++[m
+ src/backend_demo/__init__.py                       |   0
+ src/backend_demo/backend_service.py                | 191 [32m++++++[m
+ src/evaluate_baseline.py                           | 264 [31m-------[m
+ src/local/__init__.py                              |   0
+ src/local/pipeline.py                              | 199 [32m++++++[m
+ src/output/segments/segment_001.wav                | Bin [31m0[m -> [32m136684[m bytes
+ src/output/segments/segment_002.wav                | Bin [31m0[m -> [32m145324[m bytes
+ src/output/segments/segment_003.wav                | Bin [31m0[m -> [32m93804[m bytes
+ src/output/segments/segment_004.wav                | Bin [31m0[m -> [32m49004[m bytes
+ src/output/segments/segment_005.wav                | Bin [31m0[m -> [32m65324[m bytes
+ src/output/segments/segment_006.wav                | Bin [31m0[m -> [32m70764[m bytes
+ src/output/segments/segment_007.wav                | Bin [31m0[m -> [32m31084[m bytes
+ src/output/segments/segment_008.wav                | Bin [31m0[m -> [32m40044[m bytes
+ src/output/speech_only.wav                         | Bin [31m0[m -> [32m631724[m bytes
+ src/run_service.py                                 |  27 [32m+[m
+ src/settings.py                                    |   7 [32m+[m
+ src/static/app.js                                  |  34 [32m+[m
+ src/static/index.html                              |   8 [32m+[m
+ src/stt/__init__.py                                |   0
+ src/stt/stt_service.py                             | 377 [32m++++++++++[m
+ src/tools/__init__.py                              |   0
+ src/tools/audio/__init__.py                        |   0
+ src/{ => tools/audio}/add_noise.py                 |   0
+ src/{ => tools/audio}/create_noisy_dataset.py      |   4 [32m+[m[31m-[m
+ src/tools/audio/list_devices.py                    |  15 [32m+[m
+ src/tools/audio/test_microphone.py                 |  55 [32m++[m
+ src/tools/audio/test_webrtc_realtime.py            |  71 [32m++[m
+ src/tools/evaluation/__init__.py                   |   0
+ src/tools/evaluation/evaluate_baseline.py          | 413 [32m+++++++++++[m
+ src/tools/model_experiments/__init__.py            |   0
+ src/{ => tools/model_experiments}/whisper_basic.py |   0
+ .../model_experiments}/whisper_checkpoint.py       |   2 [32m+[m[31m-[m
+ src/translation/__init__.py                        |   0
+ src/translation/translate.py                       | 182 [32m+++++[m
+ src/translation/translate_service.py               | 140 [32m++++[m
+ test_gpu.py                                        |  27 [32m+[m
+ test_nllb_gpu.py                                   | 384 [32m+++++++++++[m
+ tests/test_api_services.py                         |  79 [32m+++[m
+ tests/test_realtime_pipeline.py                    | 223 [32m++++++[m
+ 54 files changed, 4462 insertions(+), 270 deletions(-)
