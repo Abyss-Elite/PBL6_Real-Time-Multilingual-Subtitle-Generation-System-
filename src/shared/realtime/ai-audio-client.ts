@@ -24,7 +24,7 @@ export interface AiAudioClientConfig {
 }
 
 export const DEFAULT_BE1_AUDIO_CHUNK_URL =
-  "http://192.168.10.54:8100/v1/audio/chunks";
+  "http://172.20.10.12:8100/v1/audio/chunks";
 
 export class MockAiAudioClient implements AiAudioClient {
   private status: AiAudioConnectionStatus = "disconnected";
