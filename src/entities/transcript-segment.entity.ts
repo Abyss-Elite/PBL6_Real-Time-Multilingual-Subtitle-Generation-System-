@@ -9,7 +9,6 @@ import {
 } from "typeorm";
 import { SubtitleSession } from "./subtitle-session.entity";
 import { SegmentTranslation } from "./segment-translation.entity";
-import { RoomParticipant } from "./room-participant.entity";
 
 @Entity("transcript_segments")
 export class TranscriptSegment {
@@ -42,13 +41,6 @@ export class TranscriptSegment {
 
   @Column({ name: "speaker_label", type: "varchar", length: 100, nullable: true })
   speakerLabel!: string | null;
-
-  @Column({ name: "participant_id", type: "uuid", nullable: true })
-  participantId!: string | null;
-
-  @ManyToOne(() => RoomParticipant, (participant) => participant.segments, { nullable: true, onDelete: "SET NULL" })
-  @JoinColumn({ name: "participant_id" })
-  participant!: RoomParticipant | null;
 
   @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;

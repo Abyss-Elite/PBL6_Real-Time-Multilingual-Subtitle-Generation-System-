@@ -1,7 +1,6 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from "typeorm";
 import { AudioJob } from "./audio-job.entity";
 import { VideoJob } from "./video-job.entity";
-import { RoomRecording } from "./room-recording.entity";
 import { User } from "./user.entity";
 
 @Entity("media_files")
@@ -22,5 +21,4 @@ export class MediaFile {
   @OneToMany(() => AudioJob, (job) => job.mediaFile) audioJobs!: AudioJob[];
   @OneToMany(() => VideoJob, (job) => job.mediaFile) videoJobs!: VideoJob[];
   @OneToMany(() => VideoJob, (job) => job.outputFile) videoOutputs!: VideoJob[];
-  @OneToMany(() => RoomRecording, (recording) => recording.mediaFile) recordings!: RoomRecording[];
 }

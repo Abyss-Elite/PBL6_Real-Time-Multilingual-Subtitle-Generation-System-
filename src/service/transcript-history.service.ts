@@ -1,4 +1,7 @@
+import { In } from "typeorm";
 import { AppDataSource } from "../config/data-source";
+import { AudioJob } from "../entities/audio-job.entity";
+import { VideoJob } from "../entities/video-job.entity";
 import { SubtitleSession } from "../entities/subtitle-session.entity";
 import { TranscriptSegment } from "../entities/transcript-segment.entity";
 import { SegmentTranslation } from "../entities/segment-translation.entity";
@@ -11,6 +14,57 @@ const segmentRepository =
 
 const translationRepository =
   AppDataSource.getRepository(SegmentTranslation);
+
+async function getSessionMedia(userId: string, sessionIds: string[]) {
+  if (sessionIds.length === 0) return new Map<string, {
+    kind: "audio" | "video";
+    jobId: string;
+    fileName: string;
+    mimeType: string;
+    durationMs: string | null;
+  }>();
+
+  const [audioJobs, videoJobs] = await Promise.all([
+    AppDataSource.getRepository(AudioJob).find({
+      where: { userId, subtitleSessionId: In(sessionIds) },
+      relations: { mediaFile: true },
+    }),
+    AppDataSource.getRepository(VideoJob).find({
+      where: { userId, subtitleSessionId: In(sessionIds) },
+      relations: { mediaFile: true },
+    }),
+  ]);
+  const mediaBySessionId = new Map<string, {
+    kind: "audio" | "video";
+    jobId: string;
+    fileName: string;
+    mimeType: string;
+    durationMs: string | null;
+  }>();
+
+  for (const job of audioJobs) {
+    if (!job.subtitleSessionId || !job.mediaFile) continue;
+    mediaBySessionId.set(job.subtitleSessionId, {
+      kind: "audio",
+      jobId: job.id,
+      fileName: job.mediaFile.originalFileName,
+      mimeType: job.mediaFile.mimeType,
+      durationMs: job.mediaFile.durationMs,
+    });
+  }
+  for (const job of videoJobs) {
+    if (!job.subtitleSessionId || !job.mediaFile) continue;
+    mediaBySessionId.set(job.subtitleSessionId, {
+      kind: "video",
+      jobId: job.id,
+      fileName: job.mediaFile.originalFileName,
+      mimeType: job.mediaFile.mimeType,
+      durationMs: job.mediaFile.durationMs,
+    });
+  }
+
+  return mediaBySessionId;
+}
 
 export async function getTranscriptHistory(
   userId: string,
@@ -29,6 +83,10 @@ export async function getTranscriptHistory(
       createdAt: "DESC",
     },
   });
+  const mediaBySessionId = await getSessionMedia(
+    userId,
+    sessions.map((session) => session.id),
+  );
 
   return Promise.all(
     sessions.map(async (session) => {
@@ -78,6 +136,7 @@ export async function getTranscriptHistory(
 
         durationSeconds: duration,
         segmentCount,
+        media: mediaBySessionId.get(session.id) ?? null,
       };
     }),
   );
@@ -103,6 +162,7 @@ export async function getTranscriptHistoryDetail(
   if (!session) {
     throw new Error("SESSION_NOT_FOUND");
   }
+  const mediaBySessionId = await getSessionMedia(userId, [session.id]);
 
   const segments = await segmentRepository.find({
     where: {
@@ -175,6 +235,7 @@ export async function getTranscriptHistoryDetail(
     startedAt: session.startedAt,
     endedAt: session.endedAt,
     createdAt: session.createdAt,
+    media: mediaBySessionId.get(session.id) ?? null,
 
     segments: segments.map((segment) => ({
       id: segment.id,

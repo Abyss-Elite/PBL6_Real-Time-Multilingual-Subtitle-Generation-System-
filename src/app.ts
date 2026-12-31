@@ -26,7 +26,6 @@ import {
 import audioJobsRouter from "./apis/audio-jobs/audio-jobs.router";
 import videoJobsRouter from "./apis/video-jobs/video-jobs.router";
 import vocabularyRouter from "./apis/vocabulary/vocabulary.router";
-import translationRoomRouter from "./apis/translation-rooms/translation-room.router";
 import usersRouter from "./apis/users/users.router";
 
 const app = express();
@@ -111,7 +110,6 @@ app.use("/api/internal", internalSubtitlesRouter);
 app.use("/api/audio-jobs", audioJobsRouter);
 app.use("/api/video-jobs", videoJobsRouter);
 app.use("/api/vocabulary", vocabularyRouter);
-app.use("/api/translation-rooms", translationRoomRouter);
 app.use("/api/users", usersRouter);
 // const swaggerDocument = {
 //   openapi: "3.0.0",

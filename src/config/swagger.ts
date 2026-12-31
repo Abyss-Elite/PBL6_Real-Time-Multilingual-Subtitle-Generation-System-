@@ -1,4 +1,12 @@
-import { translationRoomSwaggerPaths } from "../apis/translation-rooms/translation-room.swagger";
+
+import { subtitleSessionSwagger } from "../apis/subtitle-sessions/subtitle-session.swagger";
+import { internalSubtitlesSwagger } from "../apis/internal-subtitles/internal-subtitles.swagger";
+import { settingSwagger } from "../apis/settings/setting.swagger";
+import {
+  languageSwaggerPaths,
+  languageSwaggerSchemas,
+} from "../apis/languages/language.swagger";
+import { featureSwagger } from "./feature-swagger";
 
 const swaggerDocument = {
   openapi: "3.0.3",
@@ -17,13 +25,24 @@ const swaggerDocument = {
   tags: [
     { name: "General", description: "Backend root and health endpoints" },
     { name: "Authentication", description: "Registration, login, tokens, profile and password reset" },
-    { name: "Transcript history", description: "Read or delete the signed-in user's transcript sessions" },
+    { name: "Transcript history", description: "List, read, rename or delete the signed-in user's transcript sessions" },
+    { name: "Subtitle Sessions", description: "Create and control live subtitle sessions" },
+    { name: "Internal Subtitles", description: "Internal callbacks from the AI service" },
+    { name: "Settings", description: "User display and language preferences" },
+    { name: "Languages", description: "Supported languages and language preferences" },
+    ...featureSwagger.tags,
   ],
   components: {
     securitySchemes: {
       bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
     },
+    parameters: {
+      ...featureSwagger.parameters,
+    },
     schemas: {
+      ...languageSwaggerSchemas,
+      ...settingSwagger.components.schemas,
+      ...featureSwagger.schemas,
       ApiMessage: {
         type: "object",
         properties: {
@@ -144,6 +163,10 @@ const swaggerDocument = {
           createdAt: { type: "string", format: "date-time" },
           durationSeconds: { type: "integer", nullable: true, example: 120 },
           segmentCount: { type: "integer", example: 12 },
+          media: {
+            allOf: [{ $ref: "#/components/schemas/TranscriptMedia" }],
+            nullable: true,
+          },
         },
       },
       TranscriptTranslation: {
@@ -191,7 +214,6 @@ const swaggerDocument = {
     },
   },
   paths: {
-    ...translationRoomSwaggerPaths,
     "/": {
       get: {
         tags: ["General"],
@@ -364,7 +386,51 @@ const swaggerDocument = {
           "500": { description: "Internal server error", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } } },
         },
       },
+      patch: {
+        tags: ["Transcript history"],
+        summary: "Update a transcript session title",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["title"],
+                properties: {
+                  title: { type: "string", minLength: 1, maxLength: 255, example: "Demo buổi thuyết trình" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Session title updated",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    success: { type: "boolean", example: true },
+                    data: { $ref: "#/components/schemas/TranscriptHistoryItem" },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Title must contain 1 to 255 non-whitespace characters", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } } },
+          "401": { description: "Access token is missing, invalid or expired", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } } },
+          "404": { description: "Session does not exist or does not belong to the current user", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } } },
+          "500": { description: "Internal server error", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } } },
+        },
+      },
     },
+    ...languageSwaggerPaths,
+    ...subtitleSessionSwagger.paths,
+    ...settingSwagger.paths,
+    ...internalSubtitlesSwagger.paths,
+    ...featureSwagger.paths,
   },
 }
 

@@ -2,7 +2,7 @@ import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGenerat
 import { User } from "./user.entity";
 import { SubtitleSession } from "./subtitle-session.entity";
 import { MediaFile } from "./media-file.entity";
-import { MediaJobStatus } from "./audio-job.entity";
+import { MediaJobStatus } from "./media-job-status";
 import { Language } from "./language.entity";
 
 @Entity("video_jobs")

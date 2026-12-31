@@ -14,7 +14,7 @@ async function bootstrap() {
 
     console.log("PostgreSQL connected successfully");
 
-    app.listen(PORT, () => {
+    app.listen(PORT,'0.0.0.0' ,() => {
       console.log(`Backend running at http://localhost:${PORT}`);
       console.log(`Health check: http://localhost:${PORT}/api/health`);
       console.log(`Auth API: http://localhost:${PORT}/api/auth`);
