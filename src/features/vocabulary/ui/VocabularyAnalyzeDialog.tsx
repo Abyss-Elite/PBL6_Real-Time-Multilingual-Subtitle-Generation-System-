@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BookPlus, LoaderCircle, X } from "lucide-react";
 import { analyzeVocabulary, saveVocabularyEntry, type VocabularyAnalysis, type VocabularyEntry, type VocabularyContext } from "@/features/vocabulary/api/vocabulary.api";
@@ -43,16 +43,14 @@ export function VocabularyAnalyzeDialog({ initialTerm, context, languages, initi
   const [analysis, setAnalysis] = useState<VocabularyAnalysis | null>(null);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    if (!initialTerm.trim() || !source || !target || source === target) return;
-    let active = true;
-    setBusy(true);
-    analyzeVocabulary({ term: initialTerm.trim(), context, sourceLanguageCode: source, targetLanguageCode: target, sessionId, segmentId })
-      .then((value) => { if (active) setAnalysis(value); })
-      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : copy.analyzeError); })
-      .finally(() => { if (active) setBusy(false); });
-    return () => { active = false; };
-  }, [context, source, target, initialTerm, segmentId, sessionId]);
+  function changeSource(nextSource: string) {
+    setSource(nextSource);
+    if (target === nextSource) {
+      setTarget(
+        languages.find((language) => language.code !== nextSource)?.code || "",
+      );
+    }
+  }
 
   function contextInput(): VocabularyContext {
     return { term: term.trim(), context, sourceLanguageCode: source, targetLanguageCode: target, sessionId, segmentId };
@@ -82,7 +80,7 @@ export function VocabularyAnalyzeDialog({ initialTerm, context, languages, initi
       {!analysis ? <form onSubmit={(event) => void submit(event)} className="mt-5 space-y-4">
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">{copy.term}<textarea required maxLength={255} rows={2} value={term} onChange={(event) => setTerm(event.target.value)} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal text-slate-900 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"/></label>
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{copy.context}: {context || copy.noContext}</p>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-medium text-slate-700 dark:text-slate-200">{copy.source}<select required value={source} onChange={(event) => setSource(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{languages.map((language) => <option key={language.code} value={language.code}>{localizedLanguageName(language, preferences.displayLanguage)}</option>)}</select></label><label className="text-sm font-medium text-slate-700 dark:text-slate-200">{copy.target}<select required value={target} onChange={(event) => setTarget(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{languages.filter((language) => language.code !== source).map((language) => <option key={language.code} value={language.code}>{localizedLanguageName(language, preferences.displayLanguage)}</option>)}</select></label></div>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-medium text-slate-700 dark:text-slate-200">{copy.source}<select required value={source} disabled={busy} onChange={(event) => changeSource(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{languages.map((language) => <option key={language.code} value={language.code}>{localizedLanguageName(language, preferences.displayLanguage)}</option>)}</select></label><label className="text-sm font-medium text-slate-700 dark:text-slate-200">{copy.target}<select required value={target} disabled={busy} onChange={(event) => setTarget(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{languages.filter((language) => language.code !== source).map((language) => <option key={language.code} value={language.code}>{localizedLanguageName(language, preferences.displayLanguage)}</option>)}</select></label></div>
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <button disabled={busy || !term.trim() || !source || !target} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? <><LoaderCircle size={17} className="animate-spin"/> {copy.analyzing}</> : copy.analyze}</button>
       </form> : <div className="mt-5 space-y-4">

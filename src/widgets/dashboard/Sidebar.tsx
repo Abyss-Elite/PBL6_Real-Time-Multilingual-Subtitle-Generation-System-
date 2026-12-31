@@ -15,19 +15,14 @@ const menuItems = [
     icon: "⌂",
   },
   {
-    label: "liveSubtitles",
-    href: "/live-subtitles",
-    icon: "◉",
-  },
-  {
-    label: "translationRooms",
-    href: "/translation-rooms",
-    icon: "◎",
-  },
-  {
     label: "translation",
     href: "/audio-translation",
     icon: "♫",
+  },
+  {
+    label: "liveSubtitles",
+    href: "/live-subtitles",
+    icon: "◉",
   },
   {
     label: "transcriptHistory",

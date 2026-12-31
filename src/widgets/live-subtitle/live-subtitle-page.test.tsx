@@ -46,12 +46,17 @@ vi.mock("@/entities/language/api/language.api", () => ({
 vi.mock("@/features/language-settings/ui/language-settings", () => ({
   default: ({
     onTargetLanguagesChange,
+    disabled,
   }: {
     onTargetLanguagesChange: (languages: string[]) => void;
+    disabled: boolean;
   }) => (
-    <button onClick={() => onTargetLanguagesChange(["en"])}>
-      Set target language
-    </button>
+    <>
+      <button onClick={() => onTargetLanguagesChange(["en"])}>
+        Set target language
+      </button>
+      <output data-testid="language-settings-disabled">{String(disabled)}</output>
+    </>
   ),
 }));
 
@@ -127,11 +132,12 @@ describe("LiveSubtitlePage", () => {
     });
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(60_000);
     });
 
     expect(getSubtitleSession).toHaveBeenCalledWith("session-1");
     expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    expect(screen.getByTestId("language-settings-disabled")).toHaveTextContent("false");
   });
 
   it("starts capture before session setup and flushes buffered audio", async () => {
